@@ -8,6 +8,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.leftjoiner.urbanpulse.urbanpulse.entity.UserEntity;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentStatus;
+import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.Priority;
 import com.leftjoiner.urbanpulse.urbanpulse.repository.IncidentRepository;
 import com.leftjoiner.urbanpulse.urbanpulse.repository.UserRepository;
 import java.util.UUID;
@@ -259,13 +260,13 @@ class IncidentPersistenceIntegrationTest {
         mockMvc.perform(get("/api/incidents/{id}", otherId).header("Authorization", "Bearer " + technicianToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/incidents/{id}", ownId).header("Authorization", "Bearer " + technicianToken)).andExpect(status().isNotFound());
         mockMvc.perform(get("/api/incidents/{id}", otherId).header("Authorization", "Bearer " + unrelatedToken)).andExpect(status().isNotFound());
-        for (UserEntity denied : java.util.List.of(administrator, analyst)) {
-            String token = jwtService.issue(denied.getId(), denied.getRole());
-            mockMvc.perform(get("/api/incidents/{id}", ownId).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
-            mockMvc.perform(get("/api/incidents/public").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
-            mockMvc.perform(get("/api/incidents").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
-            mockMvc.perform(get("/api/incidents/summary").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
-            mockMvc.perform(get("/api/incidents/map").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+        for (UserEntity staff : java.util.List.of(administrator, analyst)) {
+            String token = jwtService.issue(staff.getId(), staff.getRole());
+            mockMvc.perform(get("/api/incidents/{id}", ownId).header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+            mockMvc.perform(get("/api/incidents/public").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+            mockMvc.perform(get("/api/incidents").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+            mockMvc.perform(get("/api/incidents/summary").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+            mockMvc.perform(post("/api/operator/reviews/{id}/validate", ownId).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
         }
         mockMvc.perform(get("/api/incidents/public")).andExpect(status().isUnauthorized());
         String ownerList = mockMvc.perform(get("/api/incidents/public").header("Authorization", "Bearer " + ownerToken))
@@ -372,6 +373,116 @@ class IncidentPersistenceIntegrationTest {
                 .andExpect(jsonPath("$.byDay['" + day + "']").value(1));
     }
 
+    @Test
+    void operatorFiltersPriorityDistrictAndActiveDepartmentBeforePagingAndPermissions() throws Exception {
+        var owner = createUser(UserRole.CITIZEN);
+        var other = createUser(UserRole.CITIZEN);
+        var technician = createUser(UserRole.TECHNICIAN);
+        var operator = createUser(UserRole.OPERATOR);
+        String operatorAuth = "Bearer " + jwtService.issue(operator.getId(), operator.getRole());
+        String ownerAuth = "Bearer " + jwtService.issue(owner.getId(), owner.getRole());
+        String techAuth = "Bearer " + jwtService.issue(technician.getId(), technician.getRole());
+        String district = "Distrito " + UUID.randomUUID();
+        String department = "Departamento " + UUID.randomUUID();
+        String query = UUID.randomUUID().toString();
+        var date = LocalDateTime.parse("2026-01-05T12:00:00");
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID(), completed = UUID.randomUUID();
+        for (UUID id : new UUID[] {first, second, completed}) {
+            insertListIncident(id, id.equals(second) ? other.getId() : owner.getId(), date, query, null);
+            jdbc.update("UPDATE \"Incident\" SET \"district\" = ?, \"priority\" = 'HIGH' WHERE \"id\" = ?", district, id);
+        }
+        for (UUID id : new UUID[] {first, second, completed}) {
+            jdbc.update("INSERT INTO \"Assignment\" (\"incidentId\", \"technicianId\", \"department\", \"status\") VALUES (?, ?, ?, CAST(? AS \"AssignmentStatus\"))",
+                    id, technician.getId(), department, id.equals(completed) ? "COMPLETED" : "PENDING");
+        }
+        String body = mockMvc.perform(get("/api/incidents").header("Authorization", operatorAuth)
+                        .param("size", "1").param("q", query).param("category", "STREET_LIGHTING")
+                        .param("status", "REPORTED").param("since", "2026-01-05T00:00:00Z")
+                        .param("until", "2026-01-06T00:00:00Z").param("priority", "HIGH")
+                        .param("district", district).param("department", department).param("includeTotal", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(2)).andReturn().getResponse().getContentAsString();
+        String cursor = JsonMapper.builder().build().readTree(body).path("nextPageToken").asString();
+        mockMvc.perform(get("/api/incidents").header("Authorization", operatorAuth)
+                        .param("size", "1").param("q", query).param("category", "STREET_LIGHTING")
+                        .param("status", "REPORTED").param("since", "2026-01-05T00:00:00Z")
+                        .param("until", "2026-01-06T00:00:00Z").param("priority", "HIGH")
+                        .param("district", district).param("department", department).param("pageToken", cursor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.nextPageToken").doesNotExist());
+        for (String auth : new String[] {ownerAuth, techAuth}) {
+            mockMvc.perform(get("/api/incidents").header("Authorization", auth).param("q", query)
+                            .param("priority", "HIGH").param("district", district).param("department", department))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(auth.equals(ownerAuth) ? 1 : 2));
+        }
+        mockMvc.perform(get("/api/incidents").header("Authorization", operatorAuth).param("q", query)
+                        .param("priority", "LOW").param("district", district).param("department", department))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mockMvc.perform(get("/api/incidents").header("Authorization", operatorAuth).param("priority", "INVALID"))
+                .andExpect(status().isBadRequest());
+        String options = mockMvc.perform(get("/api/incidents/filter-options").header("Authorization", operatorAuth))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(options.contains(district));
+        assertTrue(options.contains(department));
+        mockMvc.perform(get("/api/incidents/filter-options").header("Authorization", ownerAuth)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/incidents/filter-options")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void internalCommentsAreAvailableOnlyToAuthorizedStaffIncludingAssignedTeams() throws Exception {
+        var citizen = createUser(UserRole.CITIZEN);
+        var operator = createUser(UserRole.OPERATOR);
+        var technician = createUser(UserRole.TECHNICIAN);
+        var unrelated = createUser(UserRole.TECHNICIAN);
+        var administrator = createUser(UserRole.ADMINISTRATOR);
+        var analyst = createUser(UserRole.ANALYST);
+        UUID incident = UUID.randomUUID();
+        UUID team = UUID.fromString("e8100000-0000-4000-8000-000000000001");
+        insertListIncident(incident, citizen.getId(), LocalDateTime.now(), "Prueba comentarios", null);
+        jdbc.update("UPDATE \"Incident\" SET \"location\" = ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326) WHERE \"id\" = ?", incident);
+        jdbc.update("UPDATE \"User\" SET \"teamId\" = ? WHERE \"id\" = ?", team, technician.getId());
+        jdbc.update("INSERT INTO \"Assignment\" (\"incidentId\", \"teamId\", \"department\", \"team\", \"status\") VALUES (?, ?, 'Servicios urbanos', 'Alumbrado', 'PENDING')", incident, team);
+        String url = "/api/incidents/" + incident + "/comments";
+        for (var staff : java.util.List.of(operator, technician)) {
+            String auth = "Bearer " + jwtService.issue(staff.getId(), staff.getRole());
+            mockMvc.perform(post(url).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"body\":\"  Mensaje interno  \"}"))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.body").value("Mensaje interno"))
+                    .andExpect(jsonPath("$.authorId").value(staff.getId().toString()))
+                    .andExpect(jsonPath("$.createdAt").exists())
+                    .andExpect(jsonPath("$.visibility").value("INTERNAL"));
+            mockMvc.perform(get(url).header("Authorization", auth)).andExpect(status().isOk());
+        }
+        String operatorAuth = "Bearer " + jwtService.issue(operator.getId(), operator.getRole());
+        mockMvc.perform(get(url).header("Authorization", operatorAuth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+        for (var staff : java.util.List.of(administrator, analyst)) {
+            String auth = "Bearer " + jwtService.issue(staff.getId(), staff.getRole());
+            mockMvc.perform(get(url).header("Authorization", auth)).andExpect(status().isOk());
+            mockMvc.perform(post(url).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"body\":\"No permitido\"}")).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(post(url).header("Authorization", operatorAuth).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"body\":\"   \"}")).andExpect(status().isBadRequest());
+        mockMvc.perform(post(url).header("Authorization", operatorAuth).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"body\":\"" + "x".repeat(2001) + "\"}")).andExpect(status().isBadRequest());
+        String citizenAuth = "Bearer " + jwtService.issue(citizen.getId(), citizen.getRole());
+        mockMvc.perform(get(url).header("Authorization", citizenAuth)).andExpect(status().isForbidden());
+        mockMvc.perform(post(url).header("Authorization", citizenAuth).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"body\":\"No permitido\"}")).andExpect(status().isForbidden());
+        String otherAuth = "Bearer " + jwtService.issue(unrelated.getId(), unrelated.getRole());
+        mockMvc.perform(get(url).header("Authorization", otherAuth)).andExpect(status().isNotFound());
+        mockMvc.perform(post(url).header("Authorization", otherAuth).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"body\":\"No permitido\"}")).andExpect(status().isNotFound());
+        String detail = mockMvc.perform(get("/api/incidents/{id}", incident).header("Authorization", citizenAuth))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertFalse(detail.contains("Mensaje interno"));
+        jdbc.update("UPDATE \"Incident\" SET \"status\" = 'CLOSED' WHERE \"id\" = ?", incident);
+        mockMvc.perform(post(url).header("Authorization", operatorAuth).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"body\":\"No permitido\"}")).andExpect(status().isConflict());
+        mockMvc.perform(get(url)).andExpect(status().isUnauthorized());
+    }
+
     private void insertListIncident(UUID id, UUID owner, LocalDateTime registeredAt, String title, String address) {
         jdbc.update("""
             INSERT INTO "Incident" ("id", "userId", "title", "normalizedAddress", "category", "status", "registeredAt")
@@ -406,7 +517,7 @@ class IncidentPersistenceIntegrationTest {
         UUID id = UUID.fromString(JsonMapper.builder().build().readTree(body).path("id").asString());
         var saved = incidents.findById(id).orElseThrow();
         assertEquals(IncidentStatus.REPORTED, saved.getStatus());
-        assertNull(saved.getPriority());
+        assertEquals(Priority.MEDIUM, saved.getPriority());
         assertEquals(user.getId(), saved.getUser().getId());
         assertEquals("Calle Prueba 1", saved.getNormalizedAddress());
         Point point = (Point) saved.getLocation();
@@ -416,6 +527,7 @@ class IncidentPersistenceIntegrationTest {
 
         mockMvc.perform(get("/api/incidents/{id}", id).header("Authorization", "Bearer " + jwtService.issue(user.getId(), user.getRole())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.description").value("Apagada"))
+                .andExpect(jsonPath("$.priority").value("MEDIUM"))
                 .andExpect(jsonPath("$.history").isArray());
         UserEntity other = new UserEntity();
         other.setActive(true);

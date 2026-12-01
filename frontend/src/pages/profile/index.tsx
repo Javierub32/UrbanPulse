@@ -1,7 +1,8 @@
+import { GlassAction } from '@/components/glass-action';
 import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassSurface } from '@/components/glass-surface';
 import { useAuth } from '@/context/AuthContext';
@@ -24,7 +25,7 @@ function CitizenStats() {
   ];
   return <View style={styles.section}>
     <Text accessibilityRole="header" style={[styles.sectionTitle, { color: t.ink }]}>Tu actividad</Text>
-    {state.status === 'loading' ? <ActivityIndicator accessibilityLabel="Cargando actividad" color={t.accent} /> : state.status === 'error' ? <View style={{ gap: 8 }}><Text accessibilityRole="alert" style={{ color: t.muted }}>{state.message}</Text><Pressable accessibilityRole="button" onPress={retry} style={styles.action}><Text style={{ color: t.accent, fontWeight: '700' }}>Reintentar</Text></Pressable></View> : <>
+    {state.status === 'loading' ? <ActivityIndicator accessibilityLabel="Cargando actividad" color={t.accent} /> : state.status === 'error' ? <View style={{ gap: 8 }}><Text accessibilityRole="alert" style={{ color: t.muted }}>{state.message}</Text><GlassAction accessibilityRole="button" onPress={retry} style={styles.action}><Text style={{ color: t.accent, fontWeight: '700' }}>Reintentar</Text></GlassAction></View> : <>
       <GlassSurface style={[styles.stats, { borderColor: t.glassEdge }]}>{stats.map((item, index) => <View key={item.label} style={[styles.stat, index > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: t.line }]}><Text style={[styles.statValue, { color: item.color }]}>{item.value}</Text><Text style={[styles.statLabel, { color: t.muted }]}>{item.label}</Text></View>)}</GlassSurface>
     </>}
   </View>;
@@ -46,15 +47,15 @@ export default function ProfileScreen() {
   return <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: t.canvas }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + (user.role === 'CITIZEN' ? 32 : 130) }}>
     <View style={styles.content}>
       <View style={styles.profileHeader}>
-        {user.role === 'CITIZEN' && <Pressable accessibilityRole="button" accessibilityLabel="Volver a avisos" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} style={({ pressed }) => [styles.backButton, { backgroundColor: t.softAccent, opacity: pressed ? 0.7 : 1 }]}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={19} tintColor={t.accent} /></Pressable>}
+        {user.role === 'CITIZEN' && <GlassAction accessibilityRole="button" accessibilityLabel="Volver a avisos" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} style={({ pressed }) => [styles.backButton, { backgroundColor: t.softAccent, opacity: pressed ? 0.7 : 1 }]}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={19} tintColor={t.accent} /></GlassAction>}
         <Text accessibilityRole="header" style={[styles.heading, { color: t.ink }]}>Tu perfil</Text>
       </View>
-      <GlassSurface style={[styles.identity, { borderColor: t.glassEdge }]}>
+      <GlassSurface nativeID="citizen-profile-identity" style={[styles.identity, { borderColor: t.glassEdge }]}>
         <View style={[styles.avatar, { backgroundColor: t.softAccent }]}><Text style={[styles.initials, { color: t.accent }]}>{initials || '?'}</Text></View>
         <View style={styles.identityText}><Text selectable style={[styles.name, { color: t.ink }]}>{user.name}</Text><Text selectable style={[styles.email, { color: t.muted }]}>{user.email}</Text><Text style={[styles.role, { color: t.accent }]}>{roles[user.role]}</Text></View>
       </GlassSurface>
       {user.role === 'CITIZEN' && <CitizenStats />}
-      <View style={styles.section}><Text accessibilityRole="header" style={[styles.sectionTitle, { color: t.ink }]}>Cuenta</Text>{!!error && <Text accessibilityRole="alert" style={{ color: t.error }}>{error}</Text>}<Pressable accessibilityRole="button" accessibilityState={{ disabled: loading, busy: loading }} disabled={loading} onPress={() => void handleLogout()} style={({ pressed }) => [styles.logout, { borderColor: t.line, backgroundColor: t.surface, opacity: pressed || loading ? 0.65 : 1 }]}>{loading ? <ActivityIndicator color={t.accent} /> : <Text style={[styles.link, { color: t.ink }]}>Cerrar sesión</Text>}</Pressable></View>
+      <View style={styles.section}><Text accessibilityRole="header" style={[styles.sectionTitle, { color: t.ink }]}>Cuenta</Text>{!!error && <Text accessibilityRole="alert" style={{ color: t.error }}>{error}</Text>}<GlassAction accessibilityRole="button" accessibilityState={{ disabled: loading, busy: loading }} disabled={loading} onPress={() => void handleLogout()} style={({ pressed }) => [styles.logout, { borderColor: t.line, backgroundColor: t.surface, opacity: pressed || loading ? 0.65 : 1 }]}>{loading ? <ActivityIndicator color={t.accent} /> : <Text style={[styles.link, { color: t.ink }]}>Cerrar sesión</Text>}</GlassAction></View>
     </View>
   </ScrollView>;
 }

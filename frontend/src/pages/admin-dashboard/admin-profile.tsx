@@ -1,12 +1,17 @@
-import { ScrollView, Text, View } from 'react-native';
+import { use } from 'react';
+import { Platform, ScrollView, Text, View } from 'react-native';
 
+import { GlassChip, GlassFilterGroup } from '@/components/glass-chip';
+import { setThemePreference, useThemePreference, type ThemePreference } from '@/hooks/use-color-scheme';
 import { useAuth } from '@/context/AuthContext';
 import { AdminLogoutButton } from './admin-logout-button';
 import { Reveal } from './motion';
-import { useAdminTheme } from './theme';
+import { AdminCanvasThemeContext, darkCanvasOptions, useAdminTheme } from './theme';
 
 export default function AdminProfileScreen() {
   const theme = useAdminTheme();
+  const preference = useThemePreference();
+  const appearance = use(AdminCanvasThemeContext);
   const { user } = useAuth();
 
   if (!user) return null;
@@ -26,6 +31,29 @@ export default function AdminProfileScreen() {
         <AdminLogoutButton />
       </View>
       </Reveal>
+      {appearance && (
+        <Reveal index={2} style={{ maxWidth: 640 }}>
+          <View nativeID="admin-card-appearance" style={{ backgroundColor: theme.surface, borderRadius: 20, borderCurve: 'continuous', padding: 28, gap: 12 }}>
+            {Platform.OS === 'web' && <>
+              <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 18, fontWeight: '700' }}>Apariencia</Text>
+              <GlassFilterGroup accessibilityRole="radiogroup" accessibilityLabel="Apariencia" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {([{ value: 'system', label: 'Sistema' }, { value: 'light', label: 'Claro' }, { value: 'dark', label: 'Oscuro' }] as { value: ThemePreference; label: string }[]).map(option => (
+                  <GlassChip key={option.value} label={option.label} selected={preference === option.value} onPress={() => setThemePreference(option.value)} />
+                ))}
+              </GlassFilterGroup>
+            </>}
+            <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 18, fontWeight: '700' }}>Fondo en modo oscuro</Text>
+            <Text style={{ color: theme.muted, fontSize: 14 }}>Se aplica cuando está activo el modo oscuro.</Text>
+            <GlassFilterGroup accessibilityRole="radiogroup" accessibilityLabel="Fondo en modo oscuro" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {darkCanvasOptions.map((option) => (
+                <GlassChip key={option.value} label={option.label}
+                  selected={appearance.darkCanvas === option.value}
+                  onPress={() => appearance.setDarkCanvas(option.value)} />
+              ))}
+            </GlassFilterGroup>
+          </View>
+        </Reveal>
+      )}
     </ScrollView>
   );
 }

@@ -4,6 +4,7 @@ import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentListItemResponse;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentSummaryResponse;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentCategory;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentStatus;
+import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.Priority;
 import com.leftjoiner.urbanpulse.urbanpulse.security.UrbanPulsePrincipal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -35,7 +36,7 @@ public class IncidentReadRepository {
     private final NamedParameterJdbcTemplate jdbc;
 
     public record Filters(IncidentCategory category, List<IncidentStatus> statuses, String text,
-                          LocalDateTime since, LocalDateTime until) {
+                          LocalDateTime since, LocalDateTime until, Priority priority, String district, String department) {
     }
 
     public record Cursor(LocalDateTime registeredAt, UUID id) {
@@ -80,6 +81,20 @@ public class IncidentReadRepository {
         var params = parameters(principal);
         return jdbc.queryForObject("SELECT count(*)" + INCIDENTS + filtered(principal, filters, params),
                 params, Long.class);
+    }
+
+    public List<String> districts(UrbanPulsePrincipal principal) {
+        return jdbc.queryForList("SELECT DISTINCT i.\"district\"" + INCIDENTS + accessCondition(principal)
+                + " AND i.\"district\" IS NOT NULL AND btrim(i.\"district\") <> '' ORDER BY i.\"district\"",
+                parameters(principal), String.class);
+    }
+
+    public List<String> departments(UrbanPulsePrincipal principal) {
+        return jdbc.queryForList("SELECT DISTINCT a.\"department\" FROM \"Assignment\" a JOIN \"Incident\" i"
+                + " ON i.\"id\" = a.\"incidentId\" WHERE " + accessCondition(principal)
+                + " AND a.\"status\"::text IN ('PENDING', 'ACCEPTED', 'IN_PROGRESS')"
+                + " AND a.\"department\" IS NOT NULL AND btrim(a.\"department\") <> '' ORDER BY a.\"department\"",
+                parameters(principal), String.class);
     }
 
     public IncidentSummaryResponse summarize(UrbanPulsePrincipal principal, ZoneId zone) {
@@ -148,12 +163,26 @@ public class IncidentReadRepository {
             where.append(" AND i.\"registeredAt\" < :until");
             params.addValue("until", filters.until());
         }
+        if (filters.priority() != null) {
+            where.append(" AND i.\"priority\" = CAST(:priority AS \"Priority\")");
+            params.addValue("priority", filters.priority().name());
+        }
+        if (filters.district() != null) {
+            where.append(" AND i.\"district\" = :district");
+            params.addValue("district", filters.district());
+        }
+        if (filters.department() != null) {
+            where.append(" AND EXISTS (SELECT 1 FROM \"Assignment\" a WHERE a.\"incidentId\" = i.\"id\""
+                    + " AND a.\"department\" = :department"
+                    + " AND a.\"status\"::text IN ('PENDING', 'ACCEPTED', 'IN_PROGRESS'))");
+            params.addValue("department", filters.department());
+        }
         return where.toString();
     }
 
     private String accessCondition(UrbanPulsePrincipal principal) {
         return switch (principal.getRole()) {
-            case OPERATOR -> "TRUE";
+            case OPERATOR, ADMINISTRATOR, ANALYST -> "TRUE";
             case CITIZEN -> "i.\"userId\" = :viewerId";
             case TECHNICIAN -> """
                 EXISTS (SELECT 1 FROM "IncidentTechnicianAccess" a

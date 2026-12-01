@@ -1,9 +1,12 @@
+import { GlassAction } from '@/components/glass-action';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Link } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useColorScheme, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
+import { GlassSurface } from '@/components/glass-surface';
 import { useAuth } from '@/context/AuthContext';
 import { useIncidents, useIncidentSummary } from '@/pages/incidents/hooks/use-incidents';
 import { categories } from '@/pages/report/services/report-service';
@@ -246,7 +249,16 @@ export default function AdminDashboard() {
             <Text style={{ color: theme.muted, fontSize: 15 }}>{subtitle}</Text>
           </View>
           <Link href="/operator/profile" asChild>
-            <Pressable nativeID="admin-settings-button" accessibilityRole="link" accessibilityLabel="Ajustes" style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface }}>
+            <Pressable nativeID="admin-settings-button" accessibilityRole="link" accessibilityLabel="Ajustes" style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: Platform.OS === 'web' ? 'transparent' : theme.surface }}>
+              {Platform.OS === 'web' && (
+                <GlassSurface
+                  aria-hidden
+                  pointerEvents="none"
+                  variant="clear"
+                  effect={{ trigger: '#admin-settings-button' }}
+                  style={[StyleSheet.absoluteFill, { borderRadius: 23 }]}
+                />
+              )}
               <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={theme.accent} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><Circle cx={12} cy={12} r={3} /><Path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4" /><Circle cx={12} cy={12} r={7.3} /></Svg>
             </Pressable>
           </Link>
@@ -260,9 +272,9 @@ export default function AdminDashboard() {
           <View style={{ backgroundColor: theme.surface, padding: 26, borderRadius: 20, gap: 12 }}>
             <Text accessibilityRole="alert" style={{ color: theme.text, fontSize: 17, fontWeight: '700' }}>No se ha podido cargar el dashboard</Text>
             <Text style={{ color: theme.muted }}>{state.message}</Text>
-            <Pressable accessibilityRole="button" onPress={retry} style={({ pressed }) => ({ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+            <GlassAction accessibilityRole="button" onPress={retry} style={({ pressed }) => ({ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
               <Text style={{ color: theme.accent, fontWeight: '700' }}>Reintentar</Text>
-            </Pressable>
+            </GlassAction>
           </View>
         </Reveal>
       ) : (
@@ -281,9 +293,9 @@ export default function AdminDashboard() {
               {pending.status === 'loading' ? <Skeleton style={{ height: 72 }} /> : pending.status === 'error' ? (
                 <View style={{ gap: 8 }}>
                   <Text accessibilityRole="alert" style={{ color: theme.muted }}>{pending.message}</Text>
-                  <Pressable accessibilityRole="button" onPress={retryPending}>
+                  <GlassAction accessibilityRole="button" onPress={retryPending}>
                     <Text style={{ color: theme.accent, fontWeight: '700' }}>Reintentar</Text>
-                  </Pressable>
+                  </GlassAction>
                 </View>
               ) : pending.data.items.length === 0 ? (
                 <View style={{ paddingVertical: 42, gap: 6 }}>

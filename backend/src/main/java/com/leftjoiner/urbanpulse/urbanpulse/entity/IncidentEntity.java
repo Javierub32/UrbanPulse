@@ -56,8 +56,8 @@ public class IncidentEntity {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "\"priority\"", columnDefinition = "\"Priority\"")
-    private Priority priority;
+    @Column(name = "\"priority\"", nullable = false, columnDefinition = "\"Priority\"")
+    private Priority priority = Priority.MEDIUM;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)

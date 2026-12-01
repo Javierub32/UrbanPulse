@@ -1,4 +1,22 @@
-import { useColorScheme } from 'react-native';
+import { createContext } from 'react';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+
+export const darkCanvasOptions = [
+  { value: 'black', label: 'Negro', background: '#1A1F25', grid: '#343B43' },
+  { value: 'charcoal', label: 'Gris oscuro', background: '#242A31', grid: '#414952' },
+] as const;
+
+export type DarkCanvas = (typeof darkCanvasOptions)[number]['value'];
+
+export const AdminCanvasThemeContext = createContext<{
+  darkCanvas: DarkCanvas;
+  setDarkCanvas: (value: DarkCanvas) => void;
+} | null>(null);
+
+export function adminCanvasColors(dark: boolean, variant: DarkCanvas) {
+  if (!dark) return { background: '#FFFFFF', grid: 'rgba(120, 125, 130, 0.07)' };
+  return variant === 'black' ? darkCanvasOptions[0] : darkCanvasOptions[1];
+}
 
 const palette = {
   light: {
@@ -21,17 +39,17 @@ const palette = {
     success: '#1A8062',
   },
   dark: {
-    background: '#101D22',
-    surface: '#1B2B31',
+    background: '#1B2026',
+    surface: '#2B323A',
     cardGlass: 'rgba(255, 255, 255, 0.045)',
     cardEdge: 'rgba(255, 255, 255, 0.12)',
-    glass: 'rgba(28, 45, 51, 0.84)',
-    glassBorder: 'rgba(153, 194, 190, 0.20)',
+    glass: 'rgba(48, 55, 63, 0.76)',
+    glassBorder: 'rgba(225, 232, 240, 0.18)',
     detailGlass: 'rgba(43, 48, 54, 0.52)',
     detailGlassBorder: 'rgba(255, 255, 255, 0.14)',
     text: '#F3F8F7',
     muted: '#B4C7C7',
-    border: '#385158',
+    border: '#454E59',
     track: 'rgba(255, 255, 255, 0.10)',
     accent: '#83D9C2',
     accentSoft: '#24443F',

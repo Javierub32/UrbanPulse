@@ -61,6 +61,7 @@ class JwtAuthenticationIntegrationTest {
     @LocalServerPort private int port;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private UserRepository users;
     @Autowired private IncidentRepository incidents;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private PasswordEncoder encoder;
     @Autowired private JwtService jwtService;
     @Autowired private SecretKey jwtSigningKey;
@@ -313,7 +314,7 @@ class JwtAuthenticationIntegrationTest {
     }
 
     @Test
-    void operatorReviewsReportedIncidentAndCannotEditAfterValidation() throws Exception {
+    void operatorReviewsReportedIncidentAndCanEditAfterValidation() throws Exception {
         String citizen = token(user(UserRole.CITIZEN));
         String operator = token(user(UserRole.OPERATOR));
         var created = send(request("/api/incidents/create").header("Authorization", "Bearer " + citizen)
@@ -329,13 +330,16 @@ class JwtAuthenticationIntegrationTest {
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString("{\"reason\":\"Foto necesaria\"}")));
         assertEquals(200, info.statusCode());
         assertEquals("REPORTED", incidents.findById(UUID.fromString(id)).orElseThrow().getStatus().name());
+        assertEquals(409, post(root + "/validate", operator, null).statusCode());
+        String pendingId = json.readTree(getAs("/api/incidents/" + id + "/information-request", operator).body()).path("id").asString();
+        assertEquals(200, post(root + "/information-request/" + pendingId + "/cancel", operator, "{\"reason\":\"Ya no es necesaria\"}").statusCode());
         var validation = send(request(root + "/validate").header("Authorization", "Bearer " + operator)
                 .POST(HttpRequest.BodyPublishers.noBody()));
         assertEquals(200, validation.statusCode());
         var edit = send(request(root + "/edit").header("Authorization", "Bearer " + operator)
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(
                     "{\"category\":\"TRAFFIC\",\"priority\":\"HIGH\",\"latitude\":36.7,\"longitude\":-4.4}")));
-        assertEquals(409, edit.statusCode());
+        assertEquals(200, edit.statusCode());
         var detail = send(request("/api/incidents/" + id).header("Authorization", "Bearer " + citizen).GET());
         assertEquals(200, detail.statusCode());
         assertTrue(detail.body().contains("Foto necesaria"));
@@ -390,6 +394,252 @@ class JwtAuthenticationIntegrationTest {
     private static final String SECOND_TECHNICIAN = "f5300000-0000-4000-8000-000000000006";
     private static final String OUTSIDE_TECHNICIAN = "e8200000-0000-4000-8000-000000000004";
     private static final String ASSIGNMENTS = "/api/operator/assignments/";
+
+    @Test
+    void techniciansClaimAndStartTeamWorkWithExclusiveAcceptance() throws Exception {
+        String citizen = token(user(UserRole.CITIZEN));
+        String operator = token(user(UserRole.OPERATOR));
+        String first = technicianToken(FIRST_TECHNICIAN);
+        String second = technicianToken(SECOND_TECHNICIAN);
+        String outside = technicianToken(OUTSIDE_TECHNICIAN);
+        String incident = reportForAssignment(citizen);
+        assignValidated(incident, operator, Map.of("departmentId", URBAN_SERVICES, "teamId", LIGHTING_TEAM));
+        UUID assignment = jdbc.queryForObject("SELECT \"id\" FROM \"Assignment\" WHERE \"incidentId\" = ?",
+                UUID.class, UUID.fromString(incident));
+        String path = "/api/technician/assignments/" + assignment;
+        assertTrue(getAs("/api/technician/assignments", first).body().contains(assignment.toString()));
+        assertFalse(getAs("/api/technician/assignments", outside).body().contains(assignment.toString()));
+        assertEquals(403, getAs("/api/technician/assignments", citizen).statusCode());
+        assertEquals(403, post(path + "/accept", citizen, null).statusCode());
+        assertEquals(404, post(path + "/accept", outside, null).statusCode());
+        assertEquals(409, post(path + "/start", first, null).statusCode());
+        var one = java.util.concurrent.CompletableFuture.supplyAsync(() -> uncheckedPost(path + "/accept", first));
+        var two = java.util.concurrent.CompletableFuture.supplyAsync(() -> uncheckedPost(path + "/accept", second));
+        int firstResult = one.get();
+        int secondResult = two.get();
+        assertEquals(List.of(204, 409), java.util.stream.Stream.of(firstResult, secondResult).sorted().toList());
+        String winner = firstResult == 204 ? first : second;
+        String loser = firstResult == 204 ? second : first;
+        assertTrue(getAs("/api/technician/assignments", winner).body().contains(assignment.toString()));
+        assertFalse(getAs("/api/technician/assignments", loser).body().contains(assignment.toString()));
+        assertEquals(404, post(path + "/start", loser, null).statusCode());
+        assertEquals(204, post(path + "/start", winner, null).statusCode());
+        var detail = json.readTree(getAs("/api/incidents/" + incident, operator).body());
+        assertEquals("IN_PROGRESS", detail.path("status").asString());
+        assertEquals("ASSIGNMENT_ACCEPTED", detail.path("history").get(2).path("action").asString());
+        assertEquals("WORK_STARTED", detail.path("history").get(3).path("action").asString());
+    }
+
+    @Test
+    void rejectingPendingAssignmentRestoresValidatedAndRecordsReason() throws Exception {
+        String citizen = token(user(UserRole.CITIZEN));
+        String operator = token(user(UserRole.OPERATOR));
+        String technician = technicianToken(FIRST_TECHNICIAN);
+        String incident = reportForAssignment(citizen);
+        assignValidated(incident, operator, Map.of("departmentId", URBAN_SERVICES, "technicianId", FIRST_TECHNICIAN));
+        UUID assignment = jdbc.queryForObject("SELECT \"id\" FROM \"Assignment\" WHERE \"incidentId\" = ?",
+                UUID.class, UUID.fromString(incident));
+        String path = "/api/technician/assignments/" + assignment + "/reject";
+        assertEquals(400, post(path, technician, "{\"reason\":\" \"}").statusCode());
+        assertEquals(204, post(path, technician, "{\"reason\":\"No disponible\"}").statusCode());
+        assertEquals(409, post(path, technician, "{\"reason\":\"No disponible\"}").statusCode());
+        var detail = json.readTree(getAs("/api/incidents/" + incident, operator).body());
+        assertEquals("VALIDATED", detail.path("status").asString());
+        assertEquals("ASSIGNMENT_REJECTED", detail.path("history").get(2).path("action").asString());
+        var citizenDetail = json.readTree(getAs("/api/incidents/" + incident, citizen).body());
+        assertTrue(citizenDetail.path("history").get(2).path("reason").isNull());
+        assertTrue(citizenDetail.path("history").get(2).path("actorId").isNull());
+    }
+
+    @Test
+    void resolutionCanBeReopenedResolvedAgainAndClosedWithoutLosingHistory() throws Exception {
+        String citizen = token(user(UserRole.CITIZEN));
+        String operator = token(user(UserRole.OPERATOR));
+        String technician = technicianToken(FIRST_TECHNICIAN);
+        String other = technicianToken(SECOND_TECHNICIAN);
+        String incident = reportForAssignment(citizen);
+        Map<String, String> destination = Map.of("departmentId", URBAN_SERVICES, "technicianId", FIRST_TECHNICIAN);
+        assignValidated(incident, operator, destination);
+        UUID first = jdbc.queryForObject("SELECT \"id\" FROM \"Assignment\" WHERE \"incidentId\" = ?", UUID.class, UUID.fromString(incident));
+        String path = "/api/technician/assignments/" + first;
+        String verify = "/api/operator/incidents/" + incident;
+        assertEquals(409, post(verify + "/close", operator, null).statusCode());
+        assertEquals(204, post(path + "/accept", technician, null).statusCode());
+        assertEquals(409, post(path + "/resolve", technician, "{\"description\":\"Reparado\"}").statusCode());
+        assertEquals(204, post(path + "/start", technician, null).statusCode());
+        assertEquals(404, post(path + "/resolve", other, "{\"description\":\"No autorizado\"}").statusCode());
+        assertEquals(400, post(path + "/resolve", technician, "{\"description\":\" \"}").statusCode());
+        assertEquals(204, post(path + "/resolve", technician, "{\"description\":\"Primera intervención\"}").statusCode());
+        assertEquals(403, getAs(verify + "/resolutions", citizen).statusCode());
+        assertEquals(403, post(verify + "/close", technician, null).statusCode());
+        assertEquals(400, post(verify + "/reopen", operator, "{\"reason\":\" \"}").statusCode());
+        assertEquals(204, post(verify + "/reopen", operator, "{\"reason\":\"El fallo persiste\"}").statusCode());
+        assertEquals(204, post(ASSIGNMENTS + incident, operator, json.writeValueAsString(destination)).statusCode());
+        var ids = jdbc.queryForList("SELECT \"id\" FROM \"Assignment\" WHERE \"incidentId\" = ? AND \"id\" <> ?", UUID.class, UUID.fromString(incident), first);
+        assertEquals(1, ids.size());
+        String next = "/api/technician/assignments/" + ids.get(0);
+        assertEquals(204, post(next + "/accept", technician, null).statusCode());
+        assertEquals(204, post(next + "/start", technician, null).statusCode());
+        assertEquals(204, post(next + "/resolve", technician, "{\"description\":\"Segunda intervención\"}").statusCode());
+        var resolutions = json.readTree(getAs(verify + "/resolutions", operator).body());
+        assertEquals(2, resolutions.size());
+        assertEquals("Primera intervención", resolutions.get(0).path("description").asString());
+        assertEquals("Segunda intervención", resolutions.get(1).path("description").asString());
+        assertEquals(204, post(verify + "/close", operator, null).statusCode());
+        assertEquals(409, post(verify + "/reopen", operator, "{\"reason\":\"Otra vez\"}").statusCode());
+        assertEquals("CLOSED", json.readTree(getAs("/api/incidents/" + incident, operator).body()).path("status").asString());
+    }
+
+    @Test
+    void reassignmentAndWithdrawalPreserveWorkAndRevokeOldTechnicianWrites() throws Exception {
+        String citizen = token(user(UserRole.CITIZEN));
+        String operator = token(user(UserRole.OPERATOR));
+        String first = technicianToken(FIRST_TECHNICIAN);
+        String second = technicianToken(SECOND_TECHNICIAN);
+        String incident = reportForAssignment(citizen);
+        assignValidated(incident, operator, Map.of("departmentId", URBAN_SERVICES, "technicianId", FIRST_TECHNICIAN));
+        UUID oldId = jdbc.queryForObject("SELECT \"id\" FROM \"Assignment\" WHERE \"incidentId\" = ?", UUID.class, UUID.fromString(incident));
+        String oldPath = "/api/technician/assignments/" + oldId;
+        String operatorPath = ASSIGNMENTS + incident;
+        assertEquals(204, post(oldPath + "/accept", first, null).statusCode());
+        assertEquals(204, post(oldPath + "/start", first, null).statusCode());
+        assertEquals(403, post(operatorPath + "/reassign", citizen, "{}").statusCode());
+        assertEquals(400, post(operatorPath + "/reassign", operator, json.writeValueAsString(Map.of("departmentId", URBAN_SERVICES))).statusCode());
+        assertEquals("IN_PROGRESS", jdbc.queryForObject("SELECT \"status\"::text FROM \"Assignment\" WHERE \"id\" = ?", String.class, oldId));
+        assertEquals(204, post(operatorPath + "/reassign", operator, json.writeValueAsString(Map.of("departmentId", URBAN_SERVICES, "technicianId", SECOND_TECHNICIAN))).statusCode());
+        assertEquals("CANCELLED", jdbc.queryForObject("SELECT \"status\"::text FROM \"Assignment\" WHERE \"id\" = ?", String.class, oldId));
+        assertEquals(409, post(oldPath + "/resolve", first, "{\"description\":\"No permitido\"}").statusCode());
+        String comments = "/api/incidents/" + incident + "/comments";
+        assertEquals(404, post(comments, first, "{\"body\":\"No permitido\"}").statusCode());
+        assertEquals(201, post(comments, second, "{\"body\":\"Aceptado para revisión\"}").statusCode());
+        String staleWithdrawal = json.writeValueAsString(Map.of("assignmentId", oldId, "reason", "Sin recursos"));
+        assertEquals(409, post(operatorPath + "/withdraw", operator, staleWithdrawal).statusCode());
+        var current = json.readTree(getAs("/api/incidents/" + incident, operator).body());
+        assertEquals("ASSIGNED", current.path("status").asString());
+        String currentAssignment = current.path("history").get(current.path("history").size() - 1).path("assignment").path("id").asString();
+        String withdrawal = json.writeValueAsString(Map.of("assignmentId", currentAssignment, "reason", "Sin recursos"));
+        assertEquals(204, post(operatorPath + "/withdraw", operator, withdrawal).statusCode());
+        assertEquals("VALIDATED", json.readTree(getAs("/api/incidents/" + incident, operator).body()).path("status").asString());
+        assertEquals(404, post(comments, second, "{\"body\":\"No permitido\"}").statusCode());
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM \"Assignment\" WHERE \"incidentId\" = ? AND \"status\" = 'CANCELLED'", Integer.class, UUID.fromString(incident)));
+        assertEquals(409, post(operatorPath + "/withdraw", operator, withdrawal).statusCode());
+    }
+
+    @Test
+    void ownerCanRespondOnceToPendingInformationRequest() throws Exception {
+        String owner = token(user(UserRole.CITIZEN));
+        String stranger = token(user(UserRole.CITIZEN));
+        String operator = token(user(UserRole.OPERATOR));
+        String incident = reportForAssignment(owner);
+        String requestPath = "/api/incidents/" + incident + "/information-request";
+        String reviewPath = "/api/operator/reviews/" + incident + "/request-information";
+        assertEquals(204, getAs(requestPath, owner).statusCode());
+        assertEquals(200, post(reviewPath, operator, "{\"reason\":\"Indica la entrada\"}").statusCode());
+        assertEquals(409, post(reviewPath, operator, "{\"reason\":\"Otra solicitud\"}").statusCode());
+        var first = json.readTree(getAs(requestPath, owner).body());
+        assertEquals("Indica la entrada", first.path("reason").asString());
+        String firstId = first.path("id").asString();
+        String firstResponse = json.writeValueAsString(Map.of("requestId", firstId, "response", "Puerta norte"));
+        assertEquals(404, getAs(requestPath, stranger).statusCode());
+        assertEquals(404, post(requestPath + "/response", stranger, firstResponse).statusCode());
+        assertEquals(403, post(requestPath + "/response", operator, firstResponse).statusCode());
+        String blank = json.writeValueAsString(Map.of("requestId", firstId, "response", " "));
+        assertEquals(400, post(requestPath + "/response", owner, blank).statusCode());
+        assertEquals(204, post(requestPath + "/response", owner, firstResponse).statusCode());
+        assertEquals(409, post(requestPath + "/response", owner, firstResponse).statusCode());
+        assertEquals(204, getAs(requestPath, operator).statusCode());
+        assertEquals(200, post(reviewPath, operator, "{\"reason\":\"Indica el piso\"}").statusCode());
+        var second = json.readTree(getAs(requestPath, owner).body());
+        String secondId = second.path("id").asString();
+        assertNotEquals(firstId, secondId);
+        assertEquals(409, post(requestPath + "/response", owner, firstResponse).statusCode());
+        assertEquals(secondId, json.readTree(getAs(requestPath, owner).body()).path("id").asString());
+        assertEquals(400, post(requestPath + "/response", owner, "{\"response\":\"Segundo piso\"}").statusCode());
+        String secondResponse = json.writeValueAsString(Map.of("requestId", secondId, "response", "Segundo piso"));
+        assertEquals(204, post(requestPath + "/response", owner, secondResponse).statusCode());
+        var detail = json.readTree(getAs("/api/incidents/" + incident, operator).body());
+        assertEquals("REPORTED", detail.path("status").asString());
+        assertEquals("INFORMATION_PROVIDED", detail.path("history").get(1).path("action").asString());
+        assertEquals("Puerta norte", detail.path("history").get(1).path("reason").asString());
+        assertEquals(200, post("/api/operator/reviews/" + incident + "/validate", operator, null).statusCode());
+    }
+
+    @Test
+    void pendingInformationMustBeAnsweredOrCancelledBeforeReview() throws Exception {
+        String owner = token(user(UserRole.CITIZEN));
+        String stranger = token(user(UserRole.CITIZEN));
+        String operator = token(user(UserRole.OPERATOR));
+        String incident = reportForAssignment(owner);
+        String requestPath = "/api/incidents/" + incident + "/information-request";
+        String review = "/api/operator/reviews/" + incident;
+        assertEquals(200, post(review + "/request-information", operator, "{\"reason\":\"Primera\"}").statusCode());
+        String first = json.readTree(getAs(requestPath, owner).body()).path("id").asString();
+        assertEquals(409, post(review + "/validate", operator, null).statusCode());
+        assertEquals(409, post(review + "/reject", operator, "{\"reason\":\"No procede\"}").statusCode());
+        String cancelPath = review + "/information-request/" + first + "/cancel";
+        assertEquals(403, post(cancelPath, stranger, "{\"reason\":\"No hace falta\"}").statusCode());
+        assertEquals(400, post(cancelPath, operator, "{\"reason\":\"  \"}").statusCode());
+        assertEquals(200, post(cancelPath, operator, "{\"reason\":\"Ya no hace falta\"}").statusCode());
+        assertEquals(409, post(cancelPath, operator, "{\"reason\":\"Otra vez\"}").statusCode());
+        assertEquals(204, getAs(requestPath, owner).statusCode());
+        assertEquals(200, post(review + "/request-information", operator, "{\"reason\":\"Segunda\"}").statusCode());
+        String second = json.readTree(getAs(requestPath, owner).body()).path("id").asString();
+        assertNotEquals(first, second);
+        assertEquals(409, post(requestPath + "/response", owner, json.writeValueAsString(Map.of("requestId", first, "response", "Respuesta antigua"))).statusCode());
+        assertEquals(second, json.readTree(getAs(requestPath, owner).body()).path("id").asString());
+        assertEquals(409, post(cancelPath, operator, "{\"reason\":\"No cancelar la nueva\"}").statusCode());
+        assertEquals(200, post(review + "/information-request/" + second + "/cancel", operator, "{\"reason\":\"Continuar\"}").statusCode());
+        assertEquals(200, post(review + "/validate", operator, null).statusCode());
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM \"IncidentInformationRequest\" WHERE \"incidentId\" = ? AND \"cancelledAt\" IS NOT NULL AND \"cancellationReason\" IS NOT NULL", Integer.class, UUID.fromString(incident)));
+    }
+
+    @Test
+    void unifiedActivityExposesOnlyAuthorizedEventsAndDoesNotDuplicateResolution() throws Exception {
+        String citizen = token(user(UserRole.CITIZEN));
+        String stranger = token(user(UserRole.CITIZEN));
+        String operator = token(user(UserRole.OPERATOR));
+        String technician = technicianToken(FIRST_TECHNICIAN);
+        String incident = reportForAssignment(citizen);
+        assignValidated(incident, operator, Map.of("departmentId", URBAN_SERVICES, "technicianId", FIRST_TECHNICIAN));
+        UUID assignment = jdbc.queryForObject("SELECT \"id\" FROM \"Assignment\" WHERE \"incidentId\" = ?", UUID.class, UUID.fromString(incident));
+        String work = "/api/technician/assignments/" + assignment;
+        assertEquals(201, post("/api/incidents/" + incident + "/comments", operator, "{\"body\":\"Nota privada\"}").statusCode());
+        assertEquals(204, post(work + "/accept", technician, null).statusCode());
+        assertEquals(204, post(work + "/start", technician, null).statusCode());
+        assertEquals(204, post(work + "/resolve", technician, "{\"description\":\"Reparación privada\"}").statusCode());
+        String activityPath = "/api/incidents/" + incident + "/activity";
+        var staff = json.readTree(getAs(activityPath, operator).body());
+        var owner = json.readTree(getAs(activityPath, citizen).body());
+        assertEquals(404, getAs(activityPath, stranger).statusCode());
+        assertEquals(1, countActivity(staff, "INCIDENT_REPORTED"));
+        assertEquals(1, countActivity(staff, "COMMENT_ADDED"));
+        assertEquals(1, countActivity(staff, "INCIDENT_RESOLVED"));
+        assertTrue(staff.toString().contains("Reparación privada"));
+        assertFalse(owner.toString().contains("Nota privada"));
+        assertFalse(owner.toString().contains("Reparación privada"));
+        assertFalse(owner.toString().contains("ASSIGNMENT_ACCEPTED"));
+        for (var event : staff) {
+            assertFalse(event.path("id").asString().isBlank());
+        }
+        for (int i = 1; i < staff.size(); i++) {
+            assertTrue(staff.get(i - 1).path("occurredAt").asString().compareTo(staff.get(i).path("occurredAt").asString()) <= 0);
+        }
+        assertFalse(getAs(activityPath, technician).body().contains("Nota privada"));
+    }
+
+    private int countActivity(tools.jackson.databind.JsonNode activity, String type) {
+        int count = 0;
+        for (var event : activity) if (type.equals(event.path("type").asString())) count++;
+        return count;
+    }
+
+    private int uncheckedPost(String path, String token) {
+        try {
+            return post(path, token, null).statusCode();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     @Test
     void groupAssignmentsReachAllTeamMembersAndAppearInTheirWorkload() throws Exception {

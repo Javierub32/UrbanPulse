@@ -11,7 +11,7 @@ public class IncidentAssignmentMapper extends MapperDTO<IncidentAssignmentRespon
     @Override
     public IncidentAssignmentResponse toDTO(AssignmentEntity assignment) {
         UserEntity technician = assignment.getTechnician();
-        return new IncidentAssignmentResponse(assignment.getDepartment(), assignment.getTeam(),
+        return new IncidentAssignmentResponse(assignment.getId(), assignment.getDepartment(), assignment.getTeam(),
                 technician == null ? null : technician.getId(),
                 technician == null ? null : technician.getName());
     }

@@ -67,12 +67,11 @@ export function GlassFilterMenu({ id, label, value, options, onChange, align = '
 
   const menu = visible && (
     <GlassSurface
-      refractive={!field}
       accessibilityRole="menu"
       style={[
         styles.menu,
         field
-          ? [styles.fieldMenu, { backgroundColor: t.surface, borderColor: t.line }]
+          ? [styles.fieldMenu, { backgroundColor: t.glass, borderColor: t.glassEdge }]
           : [styles.filterMenuPosition, { [align]: 0, borderColor: t.glassEdge }],
       ]}>
       <ScrollView nestedScrollEnabled={field?.inline} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -108,14 +107,15 @@ export function GlassFilterMenu({ id, label, value, options, onChange, align = '
           accessibilityState={{ expanded: visible, disabled }}
           disabled={disabled}
           onPress={toggle}
-          style={({ pressed }) => [styles.field, { backgroundColor: visible || pressed ? t.glassSelected : t.backgroundElement, borderColor: visible ? t.accent : t.line, opacity: disabled ? 0.6 : 1 }]}>
+          style={({ pressed }) => [styles.field, { opacity: disabled ? 0.6 : pressed ? 0.8 : 1 }]}>
+          <GlassSurface pointerEvents="none" aria-hidden variant="clear" style={[StyleSheet.absoluteFill, styles.fieldSurface, { backgroundColor: visible ? t.glassSelected : t.glass, borderColor: visible ? t.accent : t.glassEdge }]} />
           {selected && <OptionIcon option={selected} />}
           <Text style={[styles.optionLabel, { color: t.ink, fontWeight: '700' }]}>{selectedLabel}</Text>
           {selected?.badge && <OptionBadge badge={selected.badge} />}
           <Chevron open={visible} color={t.muted} />
         </Pressable>
       ) : (
-        <GlassChip nativeID={`admin-select-${id}`} refractive clear label={`${label}: ${selectedLabel}`} selected={!!selected} accessibilityRole="button" onPress={toggle}>
+        <GlassChip nativeID={`admin-select-${id}`} clear label={`${label}: ${selectedLabel}`} selected={!!selected} accessibilityRole="button" onPress={toggle}>
           <Chevron open={visible} color={selected ? t.accentContrast : t.muted} />
         </GlassChip>
       )}
@@ -124,7 +124,7 @@ export function GlassFilterMenu({ id, label, value, options, onChange, align = '
         <>
           <Pressable accessibilityLabel={`Cerrar ${label}`} onPress={() => setOpen(false)} style={styles.dismiss} />
           {field ? (
-            <Animated.View entering={reduceMotion ? undefined : fieldMenuEntrance} style={styles.fieldMenuPosition}>
+            <Animated.View nativeID="admin-field-popup" entering={reduceMotion || process.env.EXPO_OS === 'web' ? undefined : fieldMenuEntrance} style={styles.fieldMenuPosition}>
               {menu}
             </Animated.View>
           ) : menu}
@@ -141,7 +141,8 @@ const styles = StyleSheet.create({
   fieldMenuPosition: { position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 5 },
   fieldMenu: { borderRadius: 13 },
   menuItem: { minHeight: 38, paddingHorizontal: 9, borderRadius: 11, borderCurve: 'continuous', flexDirection: 'row', alignItems: 'center', gap: 8 },
-  field: { minHeight: 46, paddingHorizontal: 10, borderRadius: 11, borderCurve: 'continuous', borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  field: { minHeight: 46, paddingHorizontal: 10, borderRadius: 11, borderCurve: 'continuous', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fieldSurface: { borderWidth: 1, borderRadius: 11, borderCurve: 'continuous' },
   optionIcon: { width: 26, height: 26, flexShrink: 0, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   badge: { borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
   badgeText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },

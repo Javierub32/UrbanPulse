@@ -1,5 +1,7 @@
+import { GlassAction } from '@/components/glass-action';
+import { GlassSurface } from '@/components/glass-surface';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useTheme } from '@/hooks/use-theme';
 import { TimeWheel } from './time-wheel.web';
@@ -14,10 +16,10 @@ export default function IncidentDateTimePicker({ value, onChange, disabled }: Pr
   const moveMonth = (delta: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1));
   const changeDay = (day: number) => { const next = new Date(value); next.setFullYear(month.getFullYear(), month.getMonth(), day); onChange(next); };
   return <View style={{ gap: 16 }}>
-    <View style={[styles.calendar, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-      <View style={styles.calendarHeader}><Pressable accessibilityRole="button" accessibilityLabel="Mes anterior" disabled={disabled} onPress={() => moveMonth(-1)} style={styles.arrow}><SymbolView name={{ ios: 'chevron.left', web: 'chevron_left' }} size={20} tintColor={theme.accent} /></Pressable><Text style={[styles.month, { color: theme.ink }]}>{month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</Text><Pressable accessibilityRole="button" accessibilityLabel="Mes siguiente" disabled={disabled} onPress={() => moveMonth(1)} style={styles.arrow}><SymbolView name={{ ios: 'chevron.right', web: 'chevron_right' }} size={20} tintColor={theme.accent} /></Pressable></View>
-      <View style={styles.grid}>{weekdays.map((day, index) => <Text key={index} style={[styles.weekday, { color: theme.muted }]}>{day}</Text>)}{Array.from({ length: first }, (_, index) => <View key={`blank-${index}`} style={styles.dayCell} />)}{Array.from({ length: days }, (_, index) => { const day = index + 1; const selected = value.getFullYear() === month.getFullYear() && value.getMonth() === month.getMonth() && value.getDate() === day; return <View style={styles.dayCell} key={day}><Pressable accessibilityRole="button" accessibilityLabel={`${day} de ${month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}`} accessibilityState={{ selected }} disabled={disabled} onPress={() => changeDay(day)} style={[styles.day, selected && { backgroundColor: theme.accentSurface }]}><Text style={{ color: selected ? theme.accentContrast : theme.ink, fontWeight: selected ? '700' : '500' }}>{day}</Text></Pressable></View>; })}</View>
-    </View>
+    <GlassSurface variant="clear" style={[styles.calendar, { backgroundColor: theme.glass, borderColor: theme.glassEdge }]}>
+      <View style={styles.calendarHeader}><GlassAction accessibilityRole="button" accessibilityLabel="Mes anterior" disabled={disabled} onPress={() => moveMonth(-1)} style={styles.arrow}><SymbolView name={{ ios: 'chevron.left', web: 'chevron_left' }} size={20} tintColor={theme.accent} /></GlassAction><Text style={[styles.month, { color: theme.ink }]}>{month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</Text><GlassAction accessibilityRole="button" accessibilityLabel="Mes siguiente" disabled={disabled} onPress={() => moveMonth(1)} style={styles.arrow}><SymbolView name={{ ios: 'chevron.right', web: 'chevron_right' }} size={20} tintColor={theme.accent} /></GlassAction></View>
+      <View style={styles.grid}>{weekdays.map((day, index) => <Text key={index} style={[styles.weekday, { color: theme.muted }]}>{day}</Text>)}{Array.from({ length: first }, (_, index) => <View key={`blank-${index}`} style={styles.dayCell} />)}{Array.from({ length: days }, (_, index) => { const day = index + 1; const selected = value.getFullYear() === month.getFullYear() && value.getMonth() === month.getMonth() && value.getDate() === day; return <View style={styles.dayCell} key={day}><GlassAction accessibilityRole="button" accessibilityLabel={`${day} de ${month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}`} accessibilityState={{ selected }} disabled={disabled} onPress={() => changeDay(day)} style={[styles.day, selected && { backgroundColor: theme.accentSurface }]}><Text style={{ color: selected ? theme.accentContrast : theme.ink, fontWeight: selected ? '700' : '500' }}>{day}</Text></GlassAction></View>; })}</View>
+    </GlassSurface>
     <Text style={{ fontSize: 14, fontWeight: '700', color: theme.ink }}>Hora</Text>
     <TimeWheel value={value} onChange={onChange} disabled={disabled} />
   </View>;

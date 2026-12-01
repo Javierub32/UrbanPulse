@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { usePathname } from 'expo-router';
 import { TabList, TabSlot, Tabs, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassSurface } from '@/components/glass-surface';
 import { ThemedText } from '@/components/themed-text';
@@ -13,7 +13,7 @@ function CitizenTab({ label, icon, isFocused, ...props }: TabTriggerSlotProps & 
   const { user } = useAuth();
   const initials = user?.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   return <Pressable {...props} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: isFocused }} style={({ pressed }) => [styles.tab, pressed && { opacity: 0.72 }]}>
-    <View style={[styles.tabContent, isFocused && { backgroundColor: theme.glassSelected, borderColor: theme.glassEdge }, isFocused && styles.selected]}>
+    <View className={isFocused && Platform.OS === 'web' ? 'glass-selection' : undefined} style={[styles.tabContent, isFocused && { backgroundColor: theme.glassSelected, borderColor: theme.glassEdge }, isFocused && styles.selected]}>
       {icon === 'add' ? <View style={[styles.add, { backgroundColor: theme.accentSurface }]}><SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} size={24} tintColor={theme.accentContrast} /></View> :
         icon === 'profile' && initials ? <View style={[styles.avatar, { backgroundColor: theme.softAccent }]}><ThemedText type="smallBold" style={{ color: theme.accent }}>{initials}</ThemedText></View> :
         <View style={styles.icon}><SymbolView name={icon === 'profile' ? { ios: 'person', android: 'person', web: 'person' } : { ios: 'list.bullet.rectangle', android: 'assignment', web: 'list' }} size={22} tintColor={isFocused ? theme.accent : theme.muted} /></View>}
@@ -30,7 +30,7 @@ export default function BottomNavigation() {
   const citizen = user?.role === 'CITIZEN';
   return <Tabs>
     <TabSlot style={{ flex: 1 }} />
-    <TabList asChild><GlassSurface refractive style={StyleSheet.flatten([styles.bar, { bottom: Math.max(insets.bottom, 12), borderColor: theme.glassEdge, display: citizen || pathname === '/report' ? 'none' : 'flex' }])}>
+    <TabList asChild><GlassSurface variant="clear" style={StyleSheet.flatten([styles.bar, { bottom: Math.max(insets.bottom, 12), borderColor: theme.glassEdge, display: citizen || pathname === '/report' ? 'none' : 'flex' }])}>
         <TabTrigger name="home" href="/" asChild><CitizenTab icon="list" label={user?.role === 'CITIZEN' ? 'Mis avisos' : 'Avisos'} /></TabTrigger>
         <TabTrigger name="profile" href="/profile" asChild><CitizenTab icon="profile" label="Perfil" /></TabTrigger>
     </GlassSurface></TabList>

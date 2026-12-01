@@ -16,6 +16,7 @@ export type IncidentListItem = {
 };
 
 export type IncidentAssignment = {
+  id: string;
   department: string | null;
   team: string | null;
   technicianId: string | null;
@@ -37,6 +38,7 @@ export type IncidentHistoryEntry = {
 
 export type IncidentDetail = IncidentListItem & {
   description: string | null;
+  imageUri?: string | null;
   normalizedAddress: string | null;
   priority: string | null;
   updatedAt: string | null;

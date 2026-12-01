@@ -26,6 +26,7 @@ public class InitialReviewService {
     private final StatusChangeRepository history;
     private final UserRepository users;
     private final IncidentMapper mapper;
+    private final IncidentInformationRequestRepository informationRequests;
 
     @Transactional(readOnly = true)
     public Page<IncidentListItemResponse> pending(int page, int size) {
@@ -43,7 +44,7 @@ public class InitialReviewService {
 
     @Transactional
     public void edit(UUID id, ReviewEditRequest request, UUID actorId) {
-        IncidentEntity incident = pendingIncident(id);
+        IncidentEntity incident = incidents.findForReview(id).orElseThrow(IncidentNotFoundException::new);
         Geometry point = new GeometryFactory(new PrecisionModel(), 4326)
             .createPoint(new Coordinate(request.longitude(), request.latitude()));
         List<String> changedFields = new ArrayList<>();
@@ -83,6 +84,18 @@ public class InitialReviewService {
         IncidentEntity incident = pendingIncident(id);
         UserEntity actor = users.findById(actorId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        if ("INFORMATION_REQUESTED".equals(action)) {
+            if (informationRequests.findByIncident_IdAndRespondedAtIsNullAndCancelledAtIsNull(id).isPresent())
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya hay una solicitud de información pendiente.");
+            IncidentInformationRequestEntity request = new IncidentInformationRequestEntity();
+            request.setIncident(incident);
+            request.setRequestedBy(actor);
+            request.setReason(reason.strip());
+            request.setRequestedAt(now);
+            informationRequests.save(request);
+        } else if (informationRequests.findByIncident_IdAndRespondedAtIsNullAndCancelledAtIsNull(id).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Hay una solicitud de información pendiente. Espera la respuesta o cancélala antes de continuar.");
+        }
         StatusChangeEntity change = new StatusChangeEntity();
         change.setIncident(incident);
         change.setUser(actor);
@@ -93,6 +106,29 @@ public class InitialReviewService {
         change.setComment(action);
         history.save(change);
         incident.setStatus(target);
+        incident.setUpdatedAt(now);
+    }
+
+    @Transactional
+    public void cancelInformation(UUID id, UUID requestId, UUID actorId, String reason) {
+        IncidentEntity incident = pendingIncident(id);
+        IncidentInformationRequestEntity request = informationRequests.findByIncident_IdAndRespondedAtIsNullAndCancelledAtIsNull(id)
+            .filter(pending -> pending.getId().equals(requestId))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "La solicitud ya no está pendiente."));
+        UserEntity actor = users.findById(actorId).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        request.setCancelledAt(now);
+        request.setCancelledBy(actor);
+        request.setCancellationReason(reason.strip());
+        StatusChangeEntity change = new StatusChangeEntity();
+        change.setIncident(incident);
+        change.setUser(actor);
+        change.setPreviousStatus(incident.getStatus());
+        change.setStatus(incident.getStatus());
+        change.setChangedAt(now);
+        change.setComment("INFORMATION_REQUEST_CANCELLED");
+        change.setReason(reason.strip());
+        history.save(change);
         incident.setUpdatedAt(now);
     }
 }

@@ -15,8 +15,8 @@ public class StatusChangeMapper {
                 change.getPreviousStatus(),
                 change.getStatus(),
                 change.getChangedAt(),
-                change.getUser() == null ? null : change.getUser().getId(),
-                change.getReason(), change.getComment(),
+                operatorView && change.getUser() != null ? change.getUser().getId() : null,
+                !operatorView && change.getComment() != null && java.util.Set.of("ASSIGNMENT_REJECTED", "ASSIGNMENT_CANCELLED", "ASSIGNMENT_WITHDRAWN", "INCIDENT_REOPENED").contains(change.getComment()) ? null : change.getReason(), change.getComment(),
                 operatorView && change.getUser() != null ? change.getUser().getName() : null,
                 operatorView && change.getAssignment() != null ? assignmentMapper.toDTO(change.getAssignment()) : null);
     }

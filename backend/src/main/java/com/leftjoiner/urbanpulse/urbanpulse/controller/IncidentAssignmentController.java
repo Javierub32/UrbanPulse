@@ -1,6 +1,7 @@
 package com.leftjoiner.urbanpulse.urbanpulse.controller;
 
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentAssignmentRequest;
+import com.leftjoiner.urbanpulse.urbanpulse.dto.WithdrawAssignmentRequest;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.ProblemResponseSchema;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.AssignmentCatalogOption;
 import com.leftjoiner.urbanpulse.urbanpulse.security.UrbanPulsePrincipal;
@@ -62,5 +63,27 @@ public class IncidentAssignmentController {
     public void assign(@PathVariable UUID incidentId, @Valid @RequestBody IncidentAssignmentRequest request,
                        @AuthenticationPrincipal UrbanPulsePrincipal actor) {
         service.assign(incidentId, request, actor.getId());
+    }
+
+    @PostMapping("/{incidentId}/reassign")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Reasignar trabajo activo a otro destino")
+    @ApiResponse(responseCode = "204", description = "Trabajo reasignado")
+    public void reassign(@PathVariable UUID incidentId, @Valid @RequestBody IncidentAssignmentRequest request,
+                         @AuthenticationPrincipal UrbanPulsePrincipal actor) {
+        service.reassign(incidentId, request, actor.getId());
+    }
+
+    @PostMapping("/{incidentId}/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Retirar trabajo activo con motivo")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Asignación retirada"),
+        @ApiResponse(responseCode = "400", description = "Identificador o motivo no válido"),
+        @ApiResponse(responseCode = "409", description = "La asignación indicada ya no es la activa")
+    })
+    public void withdraw(@PathVariable UUID incidentId, @Valid @RequestBody WithdrawAssignmentRequest request,
+                         @AuthenticationPrincipal UrbanPulsePrincipal actor) {
+        service.withdraw(incidentId, actor.getId(), request.assignmentId(), request.reason());
     }
 }

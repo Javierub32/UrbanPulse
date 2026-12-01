@@ -33,6 +33,10 @@ public class AssignmentEntity {
     private UserEntity technician;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "\"acceptedById\"")
+    private UserEntity acceptedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "\"teamId\"")
     private TeamEntity assignedTeam;
 

@@ -4,6 +4,11 @@ import com.leftjoiner.urbanpulse.urbanpulse.controller.IncidentAssignmentControl
 import com.leftjoiner.urbanpulse.urbanpulse.controller.IncidentController;
 import com.leftjoiner.urbanpulse.urbanpulse.controller.IncidentAttachmentController;
 import com.leftjoiner.urbanpulse.urbanpulse.controller.InitialReviewController;
+import com.leftjoiner.urbanpulse.urbanpulse.controller.IncidentActivityController;
+import com.leftjoiner.urbanpulse.urbanpulse.controller.IncidentCommentController;
+import com.leftjoiner.urbanpulse.urbanpulse.controller.IncidentInformationController;
+import com.leftjoiner.urbanpulse.urbanpulse.controller.IncidentVerificationController;
+import com.leftjoiner.urbanpulse.urbanpulse.controller.TechnicianAssignmentController;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +26,9 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 
 @Slf4j
 @RestControllerAdvice(assignableTypes = {IncidentController.class, InitialReviewController.class,
-        IncidentAssignmentController.class, IncidentAttachmentController.class})
+        IncidentAssignmentController.class, IncidentAttachmentController.class, IncidentActivityController.class,
+        IncidentCommentController.class, IncidentInformationController.class, IncidentVerificationController.class,
+        TechnicianAssignmentController.class})
 public class IncidentExceptionHandler extends RequestExceptionHandler {
 
     @ExceptionHandler(AttachmentException.class)

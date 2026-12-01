@@ -250,7 +250,7 @@ test('el formulario de incidencias usa Bearer y no envía un usuario de prueba',
 
 test('el listado envía filtros y continúa con el cursor opaco del servidor', async () => {
   const { getIncidentPage, incidentSearch } = await import('../src/services/incidents-service.ts');
-  const search = incidentSearch({ size: 12, statuses: ['REPORTED', 'REOPENED'], query: ' Málaga ', includeTotal: true });
+  const search = incidentSearch({ size: 12, statuses: ['REPORTED', 'REOPENED'], query: ' Málaga ', priority: 'HIGH', district: 'Centro', department: 'Servicios urbanos', includeTotal: true });
   const first = { items: [{ id: '1' }], nextPageToken: 'opaque+/=', totalElements: 2 };
   const second = { items: [{ id: '2' }], nextPageToken: null, totalElements: null };
   const caller = new AbortController();
@@ -261,6 +261,9 @@ test('el listado envía filtros y continúa con el cursor opaco del servidor', a
     assert.equal(options.headers.get('Authorization'), 'Bearer token-ciudadano');
     assert.deepEqual(request.searchParams.getAll('status'), ['REPORTED', 'REOPENED']);
     assert.equal(request.searchParams.get('q'), 'Málaga');
+    assert.equal(request.searchParams.get('priority'), 'HIGH');
+    assert.equal(request.searchParams.get('district'), 'Centro');
+    assert.equal(request.searchParams.get('department'), 'Servicios urbanos');
     assert.equal(request.searchParams.get('size'), '12');
     if (request.searchParams.has('pageToken')) {
       assert.equal(request.searchParams.get('pageToken'), first.nextPageToken);
@@ -287,4 +290,102 @@ test('el listado cancela la petición cuando la pantalla deja de estar activa', 
   caller.abort();
   assert.equal(requestSignal.aborted, true);
   await assert.rejects(request, error => error instanceof ApiError && error.status === 0);
+});
+
+test('consulta las opciones reales de los filtros con la sesión del operador', async () => {
+  const { getIncidentFilterOptions } = await import('../src/services/incidents-service.ts');
+  setApiSession('token-operador');
+  globalThis.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname, '/api/incidents/filter-options');
+    assert.equal(options.headers.get('Authorization'), 'Bearer token-operador');
+    return Response.json({ districts: ['Centro'], departments: ['Servicios urbanos'] });
+  };
+  assert.deepEqual(await getIncidentFilterOptions(new AbortController().signal), {
+    districts: ['Centro'], departments: ['Servicios urbanos'],
+  });
+});
+
+test('los comentarios internos usan la sesión y preservan el contenido enviado', async () => {
+  const { getIncidentComments, createIncidentComment } = await import('../src/services/incident-comments.ts');
+  setApiSession('token-personal');
+  globalThis.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname, '/api/incidents/incident-1/comments');
+    assert.equal(options.headers.get('Authorization'), 'Bearer token-personal');
+    if (options.method === 'POST') {
+      assert.deepEqual(JSON.parse(options.body), { body: 'Revisado por el equipo' });
+      return Response.json({ id: 'comment-1', body: 'Revisado por el equipo' }, { status: 201 });
+    }
+    return Response.json([]);
+  };
+  const controller = new AbortController();
+  assert.deepEqual(await getIncidentComments('incident-1', controller.signal), []);
+  assert.equal((await createIncidentComment('incident-1', 'Revisado por el equipo', controller.signal)).id, 'comment-1');
+});
+
+test('la actividad usa la sesión y transmite errores de acceso', async () => {
+  const { getIncidentActivity } = await import('../src/services/incident-activity.ts');
+  setApiSession('token-personal');
+  globalThis.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname, '/api/incidents/incident-1/activity');
+    assert.equal(options.headers.get('Authorization'), 'Bearer token-personal');
+    return Response.json([{ id: 'status:1', type: 'INCIDENT_VALIDATED' }]);
+  };
+  assert.equal((await getIncidentActivity('incident-1'))[0].type, 'INCIDENT_VALIDATED');
+  globalThis.fetch = async () => Response.json({ detail: 'No accesible' }, { status: 404 });
+  await assert.rejects(getIncidentActivity('incident-1'), error => error instanceof ApiError && error.status === 404);
+});
+
+test('el ciudadano responde a la solicitud con la sesión y sin cambiar el estado local', async () => {
+  const { getPendingInformation, respondToInformation } = await import('../src/services/incident-workflow.ts');
+  setApiSession('token-ciudadano');
+  globalThis.fetch = async (url, options) => {
+    assert.equal(options.headers.get('Authorization'), 'Bearer token-ciudadano');
+    if (options.method === 'POST') {
+      assert.equal(new URL(url).pathname, '/api/incidents/incident-1/information-request/response');
+      assert.deepEqual(JSON.parse(options.body), { requestId: 'req-1', response: 'Entrada norte' });
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({ id: 'req-1', reason: 'Indica la entrada' });
+  };
+  assert.equal((await getPendingInformation('incident-1')).reason, 'Indica la entrada');
+  assert.equal(await respondToInformation('incident-1', 'req-1', 'Entrada norte'), null);
+});
+
+test('el técnico utiliza el identificador de asignación y conserva el motivo enviado', async () => {
+  const { getTechnicianAssignments, performTechnicianAction } = await import('../src/services/incident-workflow.ts');
+  setApiSession('token-tecnico');
+  globalThis.fetch = async (url, options) => {
+    assert.equal(options.headers.get('Authorization'), 'Bearer token-tecnico');
+    if (options.method === 'POST') {
+      assert.equal(new URL(url).pathname, '/api/technician/assignments/assignment-1/resolve');
+      assert.deepEqual(JSON.parse(options.body), { description: 'Reparación completada' });
+      return new Response(null, { status: 204 });
+    }
+    return Response.json([{ id: 'assignment-1', incidentId: 'incident-1', status: 'IN_PROGRESS' }]);
+  };
+  assert.equal((await getTechnicianAssignments())[0].id, 'assignment-1');
+  assert.equal(await performTechnicianAction('assignment-1', 'resolve', 'Reparación completada'), null);
+});
+
+test('las acciones de verificación y reasignación usan rutas y motivos del operador', async () => {
+  const { submitReview } = await import('../src/pages/admin-dashboard/review-service.ts');
+  setApiSession('token-operador');
+  const observed = [];
+  globalThis.fetch = async (url, options) => {
+    assert.equal(options.headers.get('Authorization'), 'Bearer token-operador');
+    observed.push({ path: new URL(url).pathname, body: options.body ? JSON.parse(options.body) : null });
+    return new Response(null, { status: 204 });
+  };
+  await submitReview('incident-1', { action: 'reassign', body: { departmentId: 'department-1', technicianId: 'technician-1' } });
+  await submitReview('incident-1', { action: 'withdraw', body: { assignmentId: 'assignment-1', reason: 'Sin recursos' } });
+  await submitReview('incident-1', { action: 'cancel-information', body: { requestId: 'request-1', reason: 'Ya no hace falta' } });
+  await submitReview('incident-1', { action: 'reopen', body: { reason: 'Sigue averiada' } });
+  await submitReview('incident-1', { action: 'close' });
+  assert.deepEqual(observed, [
+    { path: '/api/operator/assignments/incident-1/reassign', body: { departmentId: 'department-1', technicianId: 'technician-1' } },
+    { path: '/api/operator/assignments/incident-1/withdraw', body: { assignmentId: 'assignment-1', reason: 'Sin recursos' } },
+    { path: '/api/operator/reviews/incident-1/information-request/request-1/cancel', body: { reason: 'Ya no hace falta' } },
+    { path: '/api/operator/incidents/incident-1/reopen', body: { reason: 'Sigue averiada' } },
+    { path: '/api/operator/incidents/incident-1/close', body: null },
+  ]);
 });

@@ -4,7 +4,7 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-nativ
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
-import { GlassChip } from '@/components/glass-chip';
+import { GlassChip, GlassFilterGroup } from '@/components/glass-chip';
 import { GlassSurface } from '@/components/glass-surface';
 import { useTheme } from '@/hooks/use-theme';
 import { ExploreMap, type EmbeddedMapFilters } from '@/pages/explore';
@@ -97,7 +97,7 @@ function TicketPanel({ item, minTop, screenHeight, onClosed, onOpen, onWidth }: 
       style={[styles.ticketPanel, { top: restTop, transform: [{ translateY }] }]}
     >
       <View style={{ height: TICKET_HEAD - TICKET_GAP, flexDirection: 'row', justifyContent: 'flex-end' }}>
-        <GlassSurface refractive style={[styles.round, { borderColor: t.glassEdge }]}>
+        <GlassSurface variant="clear" style={[styles.round, { borderColor: t.glassEdge }]}>
           <Pressable nativeID="admin-map-close" accessibilityRole="button" accessibilityLabel="Cerrar ticket" onPress={close} style={styles.roundInner}>
             <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={t.ink} strokeWidth={2.4} strokeLinecap="round"><Path d="M6 6l12 12M18 6 6 18" /></Svg>
           </Pressable>
@@ -106,7 +106,7 @@ function TicketPanel({ item, minTop, screenHeight, onClosed, onOpen, onWidth }: 
       <View onLayout={(event) => setPaperHeight(event.nativeEvent.layout.height)} style={process.env.EXPO_OS === 'web' ? { filter: PAPER_LIFT } : undefined}>
         <TicketDetail incident={{ id: item.id, title: item.title, status: item.status }} detail={detail} footerSpace={PAPER_FOOTER} />
       </View>
-      <GlassSurface refractive style={[styles.moreGlass, { borderColor: t.glassEdge, backgroundColor: t.filterGlassClear }]}>
+      <GlassSurface style={[styles.moreGlass, { borderColor: t.glassEdge, backgroundColor: t.filterGlassClear }]}>
         <Pressable nativeID="admin-map-open" accessibilityRole="link" onPress={() => onOpen(item.id)} style={({ pressed }) => [styles.more, { opacity: pressed ? 0.7 : 1 }]}>
           <Text style={{ color: t.ink, fontSize: 14, fontWeight: '700' }}>Más información</Text>
           <Text aria-hidden style={{ color: t.accent, fontSize: 15, fontWeight: '800' }}>↗</Text>
@@ -179,13 +179,13 @@ export default function AdminMapScreen() {
           <Text style={{ color: theme.muted, fontSize: 15 }}>Pasa por encima de un punto para ver su resumen y púlsalo para abrir el ticket.</Text>
         </View>
         <View pointerEvents="box-none" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-          <View accessibilityRole="radiogroup" accessibilityLabel="Filtrar por fecha" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <GlassFilterGroup accessibilityRole="radiogroup" accessibilityLabel="Filtrar por fecha" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {timeFilters.map((item) => (
-              <GlassChip key={item.value} nativeID={`admin-filter-${item.value}`} refractive clear label={item.label} selected={period === item.value} onPress={() => { setPeriod(item.value); setSince(startOfPeriod(item.value)); }} />
+              <GlassChip key={item.value} nativeID={`admin-filter-${item.value}`} clear label={item.label} selected={period === item.value} onPress={() => { setPeriod(item.value); setSince(startOfPeriod(item.value)); }} />
             ))}
-          </View>
+          </GlassFilterGroup>
           <View pointerEvents="box-none" style={{ marginLeft: 'auto', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            {filtered && <GlassChip nativeID="admin-map-clear" refractive clear label="Limpiar" onPress={() => { setCategory(''); setStatus(''); setPeriod('all'); setSince(null); }} />}
+            {filtered && <GlassChip nativeID="admin-map-clear" clear label="Limpiar" onPress={() => { setCategory(''); setStatus(''); setPeriod('all'); setSince(null); }} />}
             <GlassFilterMenu id="category" label="Categoría" value={category} options={categories} onChange={setCategory} />
             <GlassFilterMenu id="status" label="Estado" value={status} options={incidentStatusOptions} onChange={setStatus} />
           </View>
