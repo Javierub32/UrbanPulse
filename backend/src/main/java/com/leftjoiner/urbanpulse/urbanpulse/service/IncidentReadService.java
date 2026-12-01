@@ -2,8 +2,10 @@ package com.leftjoiner.urbanpulse.urbanpulse.service;
 
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentCursorResponse;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentSummaryResponse;
+import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentFilterOptionsResponse;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentCategory;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentStatus;
+import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.Priority;
 import com.leftjoiner.urbanpulse.urbanpulse.exception.InvalidPaginationException;
 import com.leftjoiner.urbanpulse.urbanpulse.repository.IncidentReadRepository;
 import com.leftjoiner.urbanpulse.urbanpulse.repository.IncidentReadRepository.Cursor;
@@ -36,7 +38,8 @@ public class IncidentReadService {
     @Transactional(readOnly = true)
     public IncidentCursorResponse list(UrbanPulsePrincipal principal, int size, String pageToken,
                                        IncidentCategory category, List<IncidentStatus> statuses, String text,
-                                       Instant since, Instant until, boolean includeTotal) {
+                                       Instant since, Instant until, boolean includeTotal,
+                                       Priority priority, String district, String department) {
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new InvalidPaginationException();
         }
@@ -48,7 +51,11 @@ public class IncidentReadService {
         }
 
         Cursor after = decode(pageToken);
-        var filters = new Filters(category, statuses, normalize(text), utc(since), utc(until));
+        if ((district != null && district.length() > 255) || (department != null && department.length() > 255)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Filtro demasiado largo.");
+        }
+        var filters = new Filters(category, statuses, normalize(text), utc(since), utc(until), priority,
+                blankToNull(district), blankToNull(department));
         var rows = repository.findPage(principal, filters, after, size + 1);
         String next = null;
         if (rows.size() > size) {
@@ -58,6 +65,15 @@ public class IncidentReadService {
         }
         Long total = includeTotal && after == null ? repository.count(principal, filters) : null;
         return new IncidentCursorResponse(rows, next, total);
+    }
+
+    @Transactional(readOnly = true)
+    public IncidentFilterOptionsResponse filterOptions(UrbanPulsePrincipal principal) {
+        return new IncidentFilterOptionsResponse(repository.districts(principal), repository.departments(principal));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 
     @Transactional(readOnly = true)

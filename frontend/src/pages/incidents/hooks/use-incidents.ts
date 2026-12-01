@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
 import { useAuth } from '@/context/AuthContext';
-import { getIncidentPage, getIncidentSummary, incidentSearch, type IncidentFilters, type IncidentSummary } from '@/services/incidents-service';
+import { getIncidentFilterOptions, getIncidentPage, getIncidentSummary, incidentSearch, type IncidentFilterOptions, type IncidentFilters, type IncidentSummary } from '@/services/incidents-service';
 import type { IncidentListItem } from '@/types/incidents';
 
 type ReadState<T> =
@@ -21,6 +21,26 @@ type IncidentList = {
 const loading = { status: 'loading' } as const;
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : 'No se han podido cargar las incidencias.';
+
+export function useIncidentFilterOptions(revision = 0) {
+  const account = useAuth().user?.id;
+  const [attempt, setAttempt] = useState(0);
+  const key = JSON.stringify([account, revision, attempt]);
+  const [result, setResult] = useState<{ key: string; state: ReadState<IncidentFilterOptions> }>();
+
+  useFocusEffect(useCallback(() => {
+    if (!account) return;
+    const controller = new AbortController();
+    getIncidentFilterOptions(controller.signal).then((data) => {
+      if (!controller.signal.aborted) setResult({ key, state: { status: 'success', data } });
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setResult({ key, state: { status: 'error', message: errorMessage(error) } });
+    });
+    return () => controller.abort();
+  }, [account, key]));
+
+  return { state: result?.key === key ? result.state : loading, retry: () => setAttempt((current) => current + 1) };
+}
 
 export function useIncidents(filters: IncidentFilters = {}, enabled = true, revision = 0) {
   const account = useAuth().user?.id;

@@ -21,6 +21,7 @@ import com.leftjoiner.urbanpulse.urbanpulse.exception.IncidentNotFoundException;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentListItemResponse;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentCategory;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentStatus;
+import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.Priority;
 import org.springframework.security.authentication.BadCredentialsException;
 import com.leftjoiner.urbanpulse.urbanpulse.service.IncidentReadService;
 import com.leftjoiner.urbanpulse.urbanpulse.service.IncidentService;
@@ -158,7 +159,7 @@ class IncidentControllerTest {
         UUID id = UUID.randomUUID();
         UUID userId = UUID.fromString("00000000-0000-0000-0000-000000000001");
         IncidentResponse response = new IncidentResponse(id, userId, "Farola", "Apagada", IncidentCategory.STREET_LIGHTING,
-                40.4, -3.7, null, IncidentStatus.REPORTED,
+                40.4, -3.7, Priority.MEDIUM, IncidentStatus.REPORTED,
                 java.time.LocalDateTime.of(2026, 11, 13, 15, 20), null);
         when(service.create(any(), any())).thenReturn(response);
         mockMvc.perform(post("/api/incidents/create").with(SecurityMockMvcRequestPostProcessors.authentication(citizen())).contentType(MediaType.APPLICATION_JSON)
@@ -170,7 +171,7 @@ class IncidentControllerTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(id.toString()))
                 .andExpect(jsonPath("$.registeredAt").value("2026-11-13T15:20:00"))
                 .andExpect(jsonPath("$.status").value("REPORTED"))
-                .andExpect(jsonPath("$.priority").doesNotExist());
+                .andExpect(jsonPath("$.priority").value("MEDIUM"));
         verify(service).create(any(), eq(userId));
     }
 

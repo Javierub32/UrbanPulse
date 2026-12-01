@@ -1,10 +1,12 @@
 import { useRef } from 'react';
 import { Camera, GeoJSONSource, Layer, Map as MapLibreMap, type CameraRef } from '@maplibre/maplibre-react-native';
 import { StyleSheet } from 'react-native';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Colors } from '@/constants/theme';
 import { features, type MapProps } from '../map-types';
 
 export default function IncidentMap({ items, mapStyle, bottomInset, onLoaded, onError, onSelectIncident, onViewport, onSelectCluster }: MapProps) {
+  const markerColor = useColorScheme() === 'dark' ? '#82DCC8' : Colors.light.accent;
   const camera = useRef<CameraRef>(null);
   const zoom = useRef(12.5);
   return <MapLibreMap accessibilityLabel="Mapa interactivo de incidencias en Málaga"
@@ -25,11 +27,11 @@ export default function IncidentMap({ items, mapStyle, bottomInset, onLoaded, on
         else camera.current?.easeTo({ center: feature.geometry.coordinates as [number, number], zoom: Math.min(22, zoom.current + 2), duration: 400 });
       }
     }}>
-      <Layer id="point-halo" type="circle" filter={['==', ['get', 'type'], 'incident']} paint={{ 'circle-radius': 16, 'circle-color': Colors.light.accent, 'circle-opacity': 0.22 }} />
-      <Layer id="cluster-halo" type="circle" filter={['==', ['get', 'type'], 'cluster']} paint={{ 'circle-radius': 27, 'circle-color': Colors.light.accent, 'circle-opacity': 0.22 }} />
-      <Layer id="points" type="circle" filter={['==', ['get', 'type'], 'incident']} paint={{ 'circle-radius': 9, 'circle-color': Colors.light.accent, 'circle-stroke-color': Colors.light.accentContrast, 'circle-stroke-width': 2.5 }} />
+      <Layer id="point-halo" type="circle" filter={['==', ['get', 'type'], 'incident']} paint={{ 'circle-radius': 16, 'circle-color': markerColor, 'circle-opacity': 0.22 }} />
+      <Layer id="cluster-halo" type="circle" filter={['==', ['get', 'type'], 'cluster']} paint={{ 'circle-radius': 27, 'circle-color': markerColor, 'circle-opacity': 0.22 }} />
+      <Layer id="points" type="circle" filter={['==', ['get', 'type'], 'incident']} paint={{ 'circle-radius': 9, 'circle-color': markerColor, 'circle-stroke-color': Colors.light.accentContrast, 'circle-stroke-width': 2.5 }} />
       <Layer id="point-center" type="circle" filter={['==', ['get', 'type'], 'incident']} paint={{ 'circle-radius': 2.5, 'circle-color': Colors.light.accentContrast }} />
-      <Layer id="clusters" type="circle" filter={['==', ['get', 'type'], 'cluster']} paint={{ 'circle-radius': 20, 'circle-color': Colors.light.accent, 'circle-stroke-color': Colors.light.accentContrast, 'circle-stroke-width': 2 }} />
+      <Layer id="clusters" type="circle" filter={['==', ['get', 'type'], 'cluster']} paint={{ 'circle-radius': 20, 'circle-color': markerColor, 'circle-stroke-color': Colors.light.accentContrast, 'circle-stroke-width': 2 }} />
       <Layer id="cluster-count" type="symbol" filter={['==', ['get', 'type'], 'cluster']} layout={{ 'text-field': ['to-string', ['get', 'count']], 'text-size': 14, 'text-allow-overlap': true }} paint={{ 'text-color': Colors.light.accentContrast }} />
     </GeoJSONSource>
   </MapLibreMap>;

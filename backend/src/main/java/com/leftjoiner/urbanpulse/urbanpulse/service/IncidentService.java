@@ -110,7 +110,7 @@ public class IncidentService {
 
     IncidentEntity requireAccessibleIncident(UUID incidentId, UrbanPulsePrincipal principal) {
         return (switch (principal.getRole()) {
-            case OPERATOR -> incidentRepository.findById(incidentId);
+            case OPERATOR, ADMINISTRATOR, ANALYST -> incidentRepository.findById(incidentId);
             case CITIZEN -> incidentRepository.findByIdAndUserId(incidentId, principal.getId());
             case TECHNICIAN -> incidentRepository.findAssignedById(incidentId, principal.getId());
             default -> throw new AccessDeniedException("Acceso denegado");
@@ -120,7 +120,7 @@ public class IncidentService {
     @Transactional(readOnly = true)
     public List<IncidentListItemResponse> listAccessibleIncidents(UrbanPulsePrincipal principal) {
         List<IncidentEntity> accessible = switch (principal.getRole()) {
-            case OPERATOR -> incidentRepository.findAllByOrderByRegisteredAtDescIdDesc();
+            case OPERATOR, ADMINISTRATOR, ANALYST -> incidentRepository.findAllByOrderByRegisteredAtDescIdDesc();
             case CITIZEN -> incidentRepository.findAllByUserIdOrderByRegisteredAtDescIdDesc(principal.getId());
             case TECHNICIAN -> incidentRepository.findAssignedTo(principal.getId());
             default -> throw new AccessDeniedException("Acceso denegado");

@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface StatusChangeRepository extends JpaRepository<StatusChangeEntity, UUID> {
   List<StatusChangeEntity> findAllByIncidentIdOrderByChangedAtAsc(UUID incidentId);
+  List<StatusChangeEntity> findAllByIncidentIdOrderByChangedAtAscIdAsc(UUID incidentId);
 }

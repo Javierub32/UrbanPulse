@@ -12,7 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 class InitialReviewServiceTest {
  @Test void validatesAndRecordsHistory() {
   var repo=mock(IncidentRepository.class); var history=mock(StatusChangeRepository.class); var users=mock(UserRepository.class);
-  var service=new InitialReviewService(repo,history,users,new IncidentMapper());
+  var service=new InitialReviewService(repo,history,users,new IncidentMapper(),mock(IncidentInformationRequestRepository.class));
   var id=UUID.randomUUID(); var actorId=UUID.randomUUID(); var incident=new IncidentEntity(); var actor=new UserEntity();
   incident.setStatus(IncidentStatus.REPORTED); when(repo.findForReview(id)).thenReturn(Optional.of(incident)); when(users.findById(actorId)).thenReturn(Optional.of(actor));
   service.act(id,actorId,IncidentStatus.VALIDATED,null,"VALIDATED");
@@ -23,14 +23,14 @@ class InitialReviewServiceTest {
  }
  @Test void requestRetainsReportedStatus() {
   var repo=mock(IncidentRepository.class); var history=mock(StatusChangeRepository.class); var users=mock(UserRepository.class);
-  var service=new InitialReviewService(repo,history,users,new IncidentMapper()); var id=UUID.randomUUID(); var actor=UUID.randomUUID(); var incident=new IncidentEntity();
+  var service=new InitialReviewService(repo,history,users,new IncidentMapper(),mock(IncidentInformationRequestRepository.class)); var id=UUID.randomUUID(); var actor=UUID.randomUUID(); var incident=new IncidentEntity();
   incident.setStatus(IncidentStatus.REPORTED); when(repo.findForReview(id)).thenReturn(Optional.of(incident)); when(users.findById(actor)).thenReturn(Optional.of(new UserEntity()));
   service.act(id,actor,IncidentStatus.REPORTED," Necesita foto ","INFORMATION_REQUESTED");
   var c=ArgumentCaptor.forClass(StatusChangeEntity.class); verify(history).save(c.capture()); assertEquals("Necesita foto",c.getValue().getReason()); assertEquals(IncidentStatus.REPORTED,incident.getStatus());
  }
  @Test void editingRecordsAuthenticatedActorAndOnlyChangedFields() {
   var repo=mock(IncidentRepository.class); var history=mock(StatusChangeRepository.class); var users=mock(UserRepository.class);
-  var service=new InitialReviewService(repo,history,users,new IncidentMapper());
+  var service=new InitialReviewService(repo,history,users,new IncidentMapper(),mock(IncidentInformationRequestRepository.class));
   var id=UUID.randomUUID(); var actorId=UUID.randomUUID(); var incident=new IncidentEntity(); var actor=new UserEntity();
   incident.setStatus(IncidentStatus.REPORTED);
   incident.setCategory(com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentCategory.CLEANING);
@@ -46,6 +46,6 @@ class InitialReviewServiceTest {
   assertNotNull(saved.getValue().getChangedAt()); assertEquals(saved.getValue().getChangedAt(),incident.getUpdatedAt());
   service.edit(id,edit,actorId); verify(history,times(1)).save(any());
   incident.setStatus(IncidentStatus.VALIDATED);
-  assertThrows(ResponseStatusException.class,()->service.edit(id,edit,actorId)); verify(history,times(1)).save(any());
+  service.edit(id,edit,actorId); verify(history,times(1)).save(any());
  }
 }

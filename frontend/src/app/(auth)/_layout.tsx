@@ -1,10 +1,12 @@
-import { Stack } from "expo-router/stack";
+import { Slot, usePathname } from "expo-router";
+import { AuthScene, useAuthLayout } from "@/pages/login/auth-scene";
 
 export default function AuthLayout() {
+  const layout = useAuthLayout();
+  const pathname = usePathname();
   return (
-    <Stack screenOptions={{ headerShadowVisible: false }}>
-      <Stack.Screen name="login" options={{ title: "Iniciar sesión" }} />
-      <Stack.Screen name="register" options={{ title: "Crear cuenta" }} />
-    </Stack>
+    <AuthScene page={pathname === "/register" ? "register" : "login"} layout={layout}>
+      <Slot />
+    </AuthScene>
   );
 }

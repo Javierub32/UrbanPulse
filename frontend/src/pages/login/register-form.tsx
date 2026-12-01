@@ -1,18 +1,18 @@
 import { useState } from "react";
-import { Link, useRouter } from "expo-router";
+import { Link } from "expo-router";
 import {
   AuthButton,
   AuthError,
   AuthField,
-  AuthScreen,
 } from "@/components/auth-form";
 import { ThemedText } from "@/components/themed-text";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError } from "@/services/api-client";
 import { validateRegistration } from "@/services/session";
 import { useTheme } from "@/hooks/use-theme";
+import { useAuthSceneNavigation } from "./auth-navigation";
 
-export default function RegisterScreen() {
+export function RegisterForm() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -21,8 +21,8 @@ export default function RegisterScreen() {
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const { signUp } = useAuth();
-  const router = useRouter();
   const colors = useTheme();
+  const scene = useAuthSceneNavigation();
 
   async function handleRegister() {
     if (loading) return;
@@ -33,10 +33,7 @@ export default function RegisterScreen() {
     setLoading(true);
     try {
       await signUp({ name, email, password });
-      router.replace({
-        pathname: "/(auth)/login",
-        params: { registered: "1", email: email.trim() },
-      });
+      scene.navigate("login", email.trim());
     } catch (error) {
       setError(
         error instanceof Error
@@ -50,12 +47,13 @@ export default function RegisterScreen() {
   }
 
   return (
-    <AuthScreen>
+    <>
       <ThemedText type="subtitle">Crea tu cuenta</ThemedText>
       <ThemedText themeColor="textSecondary">
         Regístrate para comunicar incidencias y consultar su seguimiento.
       </ThemedText>
       <AuthField
+        glass
         label="Nombre"
         value={name}
         onChangeText={setName}
@@ -66,6 +64,7 @@ export default function RegisterScreen() {
         error={fields.name}
       />
       <AuthField
+        glass
         label="Correo electrónico"
         value={email}
         onChangeText={setEmail}
@@ -77,6 +76,7 @@ export default function RegisterScreen() {
         error={fields.email}
       />
       <AuthField
+        glass
         label="Contraseña"
         password
         value={password}
@@ -90,6 +90,7 @@ export default function RegisterScreen() {
         Al menos 8 caracteres. Los espacios forman parte de la contraseña.
       </ThemedText>
       <AuthField
+        glass
         label="Repite la contraseña"
         password
         value={confirmation}
@@ -103,13 +104,22 @@ export default function RegisterScreen() {
       />
       {!!error && <AuthError message={error} />}
       <AuthButton
+        glass
         title="Crear cuenta"
         loading={loading}
         onPress={() => void handleRegister()}
       />
-      <Link href="/(auth)/login" replace style={{ color: colors.accent }}>
+      <Link
+        href="/(auth)/login"
+        replace
+        onPress={(event) => {
+          event.preventDefault();
+          scene.navigate("login");
+        }}
+        style={{ color: colors.accent }}
+      >
         Ya tengo cuenta. Iniciar sesión
       </Link>
-    </AuthScreen>
+    </>
   );
 }

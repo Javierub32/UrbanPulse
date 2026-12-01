@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import type { StyleSpecification } from 'maplibre-gl';
 
 const baseStyleUrl = 'https://tiles.openfreemap.org/styles/liberty';
@@ -36,6 +37,39 @@ function withPastelPalette(style: StyleSpecification): StyleSpecification {
   };
 }
 
+function withNightPalette(style: StyleSpecification): StyleSpecification {
+  return {
+    ...style,
+    layers: style.layers.filter(layer => layer.type !== 'raster').map(layer => {
+      const source = 'source-layer' in layer ? layer['source-layer'] : '';
+      const id = layer.id;
+      if (layer.type === 'background') return { ...layer, paint: { ...layer.paint, 'background-color': '#303E4E' } };
+      if (layer.type === 'fill') {
+        let color = '#303E4E';
+        if (source === 'water') color = '#20366B';
+        else if (source === 'park' || /wood|grass|wetland|cemetery|pitch/.test(id)) color = '#12574F';
+        else if (source === 'building') color = '#394656';
+        else if (source === 'aeroway') color = '#414D5B';
+        return { ...layer, paint: { ...layer.paint, 'fill-color': color, 'fill-outline-color': color } };
+      }
+      if (layer.type === 'fill-extrusion') return { ...layer, paint: { ...layer.paint, 'fill-extrusion-color': '#394656' } };
+      if (layer.type === 'line') {
+        let color = '#505D70';
+        if (source === 'waterway') color = '#20366B';
+        else if (source === 'park') color = '#12574F';
+        else if (/casing/.test(id)) color = '#303E4E';
+        else if (/motorway/.test(id)) color = '#919DB5';
+        else if (/primary|secondary|tertiary|trunk/.test(id)) color = '#8290A8';
+        return { ...layer, paint: { ...layer.paint, 'line-color': color } };
+      }
+      if (layer.type === 'symbol' && layer.layout?.['text-field']) {
+        return { ...layer, paint: { ...layer.paint, 'text-color': '#C4CEDD', 'text-halo-color': '#303E4E' } };
+      }
+      return layer;
+    }),
+  };
+}
+
 function loadIncidentMapStyle(): Promise<StyleSpecification | string> {
   if (cachedStyle) return Promise.resolve(cachedStyle);
   if (!inFlightStyle) {
@@ -51,6 +85,12 @@ function loadIncidentMapStyle(): Promise<StyleSpecification | string> {
         cachedStyle = withPastelPalette(base);
         return cachedStyle;
       })
+      .catch(async () => {
+        const response = await fetch(fallbackStyleUrl);
+        if (!response.ok) return fallbackStyleUrl;
+        const fallback = await response.json() as StyleSpecification;
+        return withPastelPalette(fallback);
+      })
       .catch(() => fallbackStyleUrl)
       .finally(() => {
         clearTimeout(timeout);
@@ -62,6 +102,7 @@ function loadIncidentMapStyle(): Promise<StyleSpecification | string> {
 
 // Shared cartography for every UrbanPulse map, including ticket previews.
 export function useIncidentMapStyle() {
+  const scheme = useColorScheme();
   const [style, setStyle] = useState<StyleSpecification | string | null>(() => cachedStyle ?? null);
 
   useEffect(() => {
@@ -70,5 +111,5 @@ export function useIncidentMapStyle() {
     return () => { active = false; };
   }, []);
 
-  return style;
+  return useMemo(() => scheme === 'dark' && style && typeof style !== 'string' ? withNightPalette(style) : style, [scheme, style]);
 }

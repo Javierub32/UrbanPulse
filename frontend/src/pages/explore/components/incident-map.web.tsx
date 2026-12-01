@@ -1,10 +1,9 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { AttributionControl, Map as MapLibreMap, type GeoJSONSource } from 'maplibre-gl';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Colors } from '@/constants/theme';
-import { features, MAP_EDGE_TRANSITION_HEIGHT, type MapProps } from '../map-types';
+import { features, MALAGA_MAP_CENTER as CENTER, MALAGA_MAP_ZOOM as ZOOM, MAP_EDGE_TRANSITION_HEIGHT, type MapProps } from '../map-types';
 
-const CENTER: [number, number] = [-4.4214, 36.7213];
-const ZOOM = 12.5;
 const INTRO_ZOOM_OUT = 0.6;
 
 /**
@@ -25,6 +24,9 @@ function playIntro(map: MapLibreMap, quiet: { current: boolean }, done: () => vo
 }
 
 export default function IncidentMap({ items, mapStyle, bottomInset, topEdge = 'fade', introKey, zoomRequest, onLoaded, onError, onSelectIncident, onHoverIncident, onViewport, onSelectCluster }: MapProps) {
+  const dark = useColorScheme() === 'dark';
+  const markerColor = dark ? '#82DCC8' : Colors.light.accent;
+  const savedCamera = useRef<{ center: [number, number]; zoom: number; bearing: number; pitch: number } | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const callbacks = useRef({ onLoaded, onError, onSelectIncident, onHoverIncident, onViewport, onSelectCluster });
@@ -50,7 +52,14 @@ export default function IncidentMap({ items, mapStyle, bottomInset, topEdge = 'f
   }, [zoomRequest]);
   useEffect(() => {
     if (!container.current) return;
-    const map = new MapLibreMap({ container: container.current, style: mapStyle, center: CENTER, zoom: intro.current === undefined ? ZOOM : ZOOM - INTRO_ZOOM_OUT, attributionControl: false });
+    const map = new MapLibreMap({
+      container: container.current,
+      style: mapStyle,
+      center: savedCamera.current?.center ?? CENTER,
+      zoom: savedCamera.current?.zoom ?? (intro.current === undefined ? ZOOM : ZOOM - INTRO_ZOOM_OUT),
+      ...(savedCamera.current && { bearing: savedCamera.current.bearing, pitch: savedCamera.current.pitch }),
+      attributionControl: false,
+    });
     map.addControl(new AttributionControl({ compact: true }), 'bottom-left');
     mapRef.current = map;
     let lastViewport = '';
@@ -66,11 +75,11 @@ export default function IncidentMap({ items, mapStyle, bottomInset, topEdge = 'f
     };
     map.on('load', () => {
       map.addSource('incidents', { type: 'geojson', data: features(latest.current) });
-      map.addLayer({ id: 'point-halo', type: 'circle', source: 'incidents', filter: ['==', ['get', 'type'], 'incident'], paint: { 'circle-radius': 16, 'circle-color': Colors.light.accent, 'circle-opacity': 0.22 } });
-      map.addLayer({ id: 'cluster-halo', type: 'circle', source: 'incidents', filter: ['==', ['get', 'type'], 'cluster'], paint: { 'circle-radius': 27, 'circle-color': Colors.light.accent, 'circle-opacity': 0.22 } });
-      map.addLayer({ id: 'points', type: 'circle', source: 'incidents', filter: ['==', ['get', 'type'], 'incident'], paint: { 'circle-radius': 9, 'circle-color': Colors.light.accent, 'circle-stroke-color': Colors.light.accentContrast, 'circle-stroke-width': 2 } });
+      map.addLayer({ id: 'point-halo', type: 'circle', source: 'incidents', filter: ['==', ['get', 'type'], 'incident'], paint: { 'circle-radius': 16, 'circle-color': markerColor, 'circle-opacity': 0.22 } });
+      map.addLayer({ id: 'cluster-halo', type: 'circle', source: 'incidents', filter: ['==', ['get', 'type'], 'cluster'], paint: { 'circle-radius': 27, 'circle-color': markerColor, 'circle-opacity': 0.22 } });
+      map.addLayer({ id: 'points', type: 'circle', source: 'incidents', filter: ['==', ['get', 'type'], 'incident'], paint: { 'circle-radius': 9, 'circle-color': markerColor, 'circle-stroke-color': Colors.light.accentContrast, 'circle-stroke-width': 2 } });
       map.addLayer({ id: 'point-center', type: 'circle', source: 'incidents', filter: ['==', ['get', 'type'], 'incident'], paint: { 'circle-radius': 2.5, 'circle-color': Colors.light.accentContrast } });
-      map.addLayer({ id: 'clusters', type: 'circle', source: 'incidents', filter: ['==', ['get', 'type'], 'cluster'], paint: { 'circle-radius': 20, 'circle-color': Colors.light.accent, 'circle-stroke-color': Colors.light.accentContrast, 'circle-stroke-width': 2 } });
+      map.addLayer({ id: 'clusters', type: 'circle', source: 'incidents', filter: ['==', ['get', 'type'], 'cluster'], paint: { 'circle-radius': 20, 'circle-color': markerColor, 'circle-stroke-color': Colors.light.accentContrast, 'circle-stroke-width': 2 } });
       map.addLayer({ id: 'cluster-count', type: 'symbol', source: 'incidents', filter: ['==', ['get', 'type'], 'cluster'], layout: { 'text-field': ['to-string', ['get', 'count']], 'text-size': 14, 'text-allow-overlap': true }, paint: { 'text-color': Colors.light.accentContrast } });
       map.on('click', 'points', event => { const id = event.features?.[0]?.properties?.id; if (typeof id === 'string') callbacks.current.onSelectIncident(id, event.point); });
       map.on('click', 'clusters', event => { const geometry = event.features?.[0]?.geometry; if (geometry?.type === 'Point') { if (map.getZoom() >= 17) callbacks.current.onSelectCluster(event.features![0].properties as import('../map-types').MapItem); else map.easeTo({ center: geometry.coordinates as [number, number], zoom: Math.min(22, map.getZoom() + 2) }); } });
@@ -85,13 +94,13 @@ export default function IncidentMap({ items, mapStyle, bottomInset, topEdge = 'f
       loaded.current = true;
       reportViewport.current = viewport;
       callbacks.current.onLoaded();
-      if (intro.current !== undefined) playIntro(map, quiet, viewport);
+      if (intro.current !== undefined && !savedCamera.current) playIntro(map, quiet, viewport);
       else viewport();
     });
     map.on('moveend', viewport);
     map.on('error', () => { if (!map.isStyleLoaded()) callbacks.current.onError(); });
-    return () => { mapRef.current = null; loaded.current = false; map.remove(); };
-  }, [mapStyle]);
+    return () => { const center = map.getCenter(); savedCamera.current = { center: [center.lng, center.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }; mapRef.current = null; loaded.current = false; map.remove(); };
+  }, [mapStyle, markerColor]);
   useEffect(() => { const source = mapRef.current?.getSource('incidents') as GeoJSONSource | undefined; source?.setData(features(items)); }, [items]);
   return <div ref={container} role="application" aria-label="Mapa interactivo de incidencias en Málaga" tabIndex={0} className="incident-map" style={{ ...styles.map, ...(topEdge === 'none' ? { maskImage: 'none' } : null), '--incident-map-bottom-inset': `${bottomInset}px` } as CSSProperties} />;
 }

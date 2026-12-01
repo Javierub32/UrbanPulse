@@ -1,6 +1,8 @@
+import { GlassAction } from '@/components/glass-action';
+import { IncidentActivityTimeline } from '@/components/incident-activity-timeline';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -67,9 +69,9 @@ function IncidentDetailContent({ id }: { id: string }) {
   const field = (name: string, value: string, key?: string) => <View key={key} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: Spacing.two, paddingVertical: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border }}><ThemedText type="small" themeColor="textSecondary">{name}</ThemedText><ThemedText type="smallBold" selectable style={{ flexShrink: 1, textAlign: 'right' }}>{value}</ThemedText></View>;
   return <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={{ padding: Spacing.four, gap: Spacing.four }}>
     {state.status === 'loading' && <View accessibilityRole="progressbar" accessibilityLabel="Cargando incidencia"><ActivityIndicator /><ThemedText>Cargando incidencia…</ThemedText></View>}
-    {state.status === 'error' && <View style={{ gap: Spacing.two }}><ThemedText selectable accessibilityRole="alert">{state.message}</ThemedText>{state.retry && <Pressable accessibilityRole="button" onPress={retry} style={{ minHeight: 44, justifyContent: 'center' }}><ThemedText type="linkPrimary">Reintentar</ThemedText></Pressable>}</View>}
+    {state.status === 'error' && <View style={{ gap: Spacing.two }}><ThemedText selectable accessibilityRole="alert">{state.message}</ThemedText>{state.retry && <GlassAction accessibilityRole="button" onPress={retry} style={{ minHeight: 44, justifyContent: 'center' }}><ThemedText type="linkPrimary">Reintentar</ThemedText></GlassAction>}</View>}
     {state.status === 'success' && <View style={{ width: '100%', maxWidth: 680, alignSelf: 'center', gap: Spacing.four }}>
-      {session?.user.role === 'OPERATOR' && state.data.status === 'REPORTED' && <ReviewActions incident={state.data} onDone={retry} />}
+      {session?.user.role === 'OPERATOR' && <ReviewActions incident={state.data} onDone={retry} />}
       <View style={{ gap: Spacing.two }}>
         <View style={{ alignSelf: 'flex-start', backgroundColor: theme.backgroundElement, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.one }}><ThemedText type="smallBold" style={{ color: theme.accent }}>{label(state.data.status, statuses)}</ThemedText></View>
         <ThemedText type="subtitle" selectable>{state.data.title || 'Incidencia sin título'}</ThemedText>
@@ -101,7 +103,7 @@ function IncidentDetailContent({ id }: { id: string }) {
             </>}
       </View>
       <View style={{ gap: Spacing.three }}><ThemedText type="smallBold">Historial</ThemedText>
-        {state.data.history.length === 0 ? <ThemedText themeColor="textSecondary">No hay actividad registrada.</ThemedText> : state.data.history.map((entry, index) => <View key={`${entry.changedAt}-${index}`} style={{ flexDirection: 'row', gap: Spacing.three }}><View style={{ width: 10, height: 10, borderRadius: 5, marginTop: 7, backgroundColor: theme.accent }} /><View style={{ flex: 1, gap: Spacing.one }}><ThemedText>{entry.action === 'INCIDENT_EDITED' ? 'Información de la incidencia editada' : entry.action === 'INFORMATION_REQUESTED' ? 'Información adicional solicitada' : `${entry.previousStatus ? `${label(entry.previousStatus, statuses)} → ` : ''}${label(entry.status, statuses)}`}</ThemedText>{entry.reason && <ThemedText>{entry.action === 'INCIDENT_EDITED' ? `Campos modificados: ${entry.reason}` : entry.reason}</ThemedText>}{session?.user.role === 'OPERATOR' && (entry.actorName || entry.actorId) && <ThemedText type="small" themeColor="textSecondary">Realizado por: {entry.actorName || entry.actorId}</ThemedText>}<ThemedText type="small" themeColor="textSecondary">{date(entry.changedAt)}</ThemedText></View></View>)}
+        <IncidentActivityTimeline incidentId={state.data.id} revision={state.data.updatedAt} />
       </View>
       {session?.accessToken && attachments.gallery && <IncidentAttachments key={`${id}:${session.accessToken}`}
         incidentId={id} token={session.accessToken} state={attachments.gallery} retry={attachments.retry} />}

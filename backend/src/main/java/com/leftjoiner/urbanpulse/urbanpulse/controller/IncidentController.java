@@ -3,9 +3,11 @@ package com.leftjoiner.urbanpulse.urbanpulse.controller;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentCursorResponse;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentRequest;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentSummaryResponse;
+import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentFilterOptionsResponse;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentCategory;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentStatus;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentStatusGroup;
+import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.Priority;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentDetailResponse;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentListItemResponse;
 import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentResponse;
@@ -40,6 +42,7 @@ public class IncidentController {
 
     @Operation(summary = "Crear una incidencia", description = "Registra una incidencia del ciudadano autenticado. "
             + "El autor se obtiene del JWT y debe seguir activo al recuperarlo en el servicio. "
+            + "La prioridad inicial es MEDIUM. "
             + "userId no forma parte de la entrada y, si se envía, se ignora.",
             security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponses({
@@ -62,7 +65,9 @@ public class IncidentController {
 
     @Operation(summary = "Listar incidencias accesibles por cursor",
             description = "Aplica filtros antes de paginar. Envía nextPageToken como pageToken para continuar con los mismos filtros. "
-                    + "since es inclusivo y until es exclusivo. includeTotal devuelve el total filtrado en la primera página.",
+                    + "since es inclusivo y until es exclusivo. priority, district y department son opcionales; "
+                    + "department corresponde a asignaciones pendientes, aceptadas o en curso. "
+                    + "includeTotal devuelve el total filtrado en la primera página.",
             security = @SecurityRequirement(name = "bearerAuth"))
     @GetMapping
     public IncidentCursorResponse list(@RequestParam(defaultValue = "12") int size,
@@ -72,10 +77,19 @@ public class IncidentController {
                                        @RequestParam(name = "q", required = false) String text,
                                        @RequestParam(required = false) Instant since,
                                        @RequestParam(required = false) Instant until,
+                                       @RequestParam(required = false) Priority priority,
+                                       @RequestParam(required = false) String district,
+                                       @RequestParam(required = false) String department,
                                        @RequestParam(defaultValue = "false") boolean includeTotal,
                                        @AuthenticationPrincipal UrbanPulsePrincipal principal) {
         return incidentReadService.list(principal, size, pageToken, category,
-                statuses == null ? List.of() : statuses, text, since, until, includeTotal);
+                statuses == null ? List.of() : statuses, text, since, until, includeTotal, priority, district, department);
+    }
+
+    @Operation(summary = "Consultar opciones de filtros del operador", description = "Distritos y departamentos de asignaciones activas de incidencias accesibles.", security = @SecurityRequirement(name = "bearerAuth"))
+    @GetMapping("/filter-options")
+    public IncidentFilterOptionsResponse filterOptions(@AuthenticationPrincipal UrbanPulsePrincipal principal) {
+        return incidentReadService.filterOptions(principal);
     }
 
     @Operation(summary = "Resumir las incidencias accesibles",

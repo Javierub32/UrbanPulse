@@ -1,13 +1,17 @@
 import type { ImageSource } from 'expo-image';
+import { IncidentAttachments, useIncidentAttachments } from '@/pages/incident-detail/components/incident-attachments';
+import { GlassAction } from '@/components/glass-action';
 import { Link, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, BackHandler, Easing, findNodeHandle, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { IncidentTicketContent, TICKET_STACK_BORDER_WIDTH, TICKET_TITLE_AREA_HEIGHT, TicketHeader } from '@/components/incident-ticket';
+import { IncidentComments } from '@/components/incident-comments';
+import { IncidentActivityTimeline } from '@/components/incident-activity-timeline';
+import { CitizenInformationRequest, TechnicianWorkActions } from '@/components/incident-workflow-actions';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
-import { IncidentAttachments, useIncidentAttachments } from '@/pages/incident-detail/components/incident-attachments';
 import { getIncidentDetail } from '@/pages/incident-detail/services/incident-detail-service';
 import { TicketBackground, TICKET_EDGE_HEIGHT } from '@/pages/report/components/ticket-paper';
 import { ApiError } from '@/services/api-client';
@@ -18,9 +22,10 @@ export type SelectedTicket = { incident: TicketSummary; frame: { x: number; y: n
 export type TicketArrival = { id: string; progress: Animated.Value; fromBottom?: number };
 export const TICKET_STACK_STEP = TICKET_TITLE_AREA_HEIGHT;
 const STACK_PAPER_HEIGHT = TICKET_STACK_STEP + 32;
-const TICKET_OVERSHOOT = -3;
+export const TICKET_OVERSHOOT = -3;
 const TICKET_RISE_DURATION = 250;
-const TICKET_SETTLE_DURATION = 100;
+export const TICKET_BOTTOM_RISE_DURATION = 240;
+export const TICKET_SETTLE_DURATION = 100;
 
 type StackItemProps = {
   incident: IncidentListItem;
@@ -54,7 +59,7 @@ export function TicketStackItem({ incident, selected, detail, progress, travel =
   useLayoutEffect(() => {
     if (!entering) return;
     // Let the row mount before starting, including when FlatList has to scroll to it.
-    const rise = fromBottom === undefined ? TICKET_RISE_DURATION : 240;
+    const rise = fromBottom === undefined ? TICKET_RISE_DURATION : TICKET_BOTTOM_RISE_DURATION;
     const riseEasing = fromBottom === undefined ? Easing.cubic : Easing.quad;
     const animation = Animated.sequence([
       Animated.timing(entering, { toValue: 1, duration: reduceMotion ? 0 : rise, easing: Easing.out(riseEasing), useNativeDriver: true, isInteraction: false }),
@@ -76,8 +81,7 @@ export function TicketStackItem({ incident, selected, detail, progress, travel =
     last ? styles.lastPaper : styles.stackPaper,
     { backgroundColor: last ? 'transparent' : theme.ticketPaper },
   ]);
-  const content = detail ? <TicketDetail incident={incident} detail={detail} allowRetry={false} />
-    : <><TicketHeader compact title={incident.title} status={incident.status} /><View style={styles.stackTail} /></>;
+  const content = detail ? <TicketDetail incident={incident} detail={detail} allowRetry={false} /> : <><TicketHeader compact title={incident.title} status={incident.status} /><View style={styles.stackTail} /></>;
   const ticket = (
     <Pressable
       ref={ref}
@@ -130,7 +134,7 @@ export function TicketDetail({ incident, detail, cover, allowRetry = true, foote
     <View pointerEvents="none" style={[styles.paperTopShadow, { backgroundColor: theme.ticketPaper }]} />
     {state.status === 'success' ? <IncidentTicketContent incident={state.data} cover={cover} /> : <>
       <TicketHeader title={incident.title} status={incident.status} />
-      {state.status === 'loading' ? <View style={styles.detailState}><ActivityIndicator color={theme.ticketMuted} /><Text style={[styles.stateText, { color: theme.ticketMuted }]}>Cargando incidencia…</Text></View> : <View style={styles.detailState}><Text accessibilityRole="alert" style={[styles.stateText, { color: theme.ticketInk }]}>{state.message}</Text>{state.retry && (allowRetry ? <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}><Text style={[styles.retryText, { color: theme.ticketInk }]}>Reintentar</Text></Pressable> : <Text style={[styles.stateText, { color: theme.ticketMuted }]}>Abre el aviso para reintentar.</Text>)}</View>}
+      {state.status === 'loading' ? <View style={styles.detailState}><ActivityIndicator color={theme.ticketMuted} /><Text style={[styles.stateText, { color: theme.ticketMuted }]}>Cargando incidencia…</Text></View> : <View style={styles.detailState}><Text accessibilityRole="alert" style={[styles.stateText, { color: theme.ticketInk }]}>{state.message}</Text>{state.retry && (allowRetry ? <GlassAction accessibilityRole="button" onPress={retry} style={styles.retry}><Text style={[styles.retryText, { color: theme.ticketInk }]}>Reintentar</Text></GlassAction> : <Text style={[styles.stateText, { color: theme.ticketMuted }]}>Abre el aviso para reintentar.</Text>)}</View>}
     </>}
     <View style={{ height: footerSpace + TICKET_EDGE_HEIGHT }} />
   </View>;
@@ -159,6 +163,8 @@ export function TicketOverlay({ selection, detail, progress, rootHeight, top, re
   const closing = useRef(false);
   const closeAnimation = useRef<Animated.CompositeAnimation | null>(null);
   const [opened, setOpened] = useState(false);
+  const [activityRevision, setActivityRevision] = useState(0);
+  const [technicianCanComment, setTechnicianCanComment] = useState(false);
   const { frame } = selection;
   const nextTop = frame.y + TICKET_STACK_STEP;
   // The moving clip follows the next ticket. Its inverse keeps the paper's path independent of that edge.
@@ -226,15 +232,22 @@ export function TicketOverlay({ selection, detail, progress, rootHeight, top, re
                   <IncidentAttachments key={`${selection.incident.id}:${session.accessToken}`}
                     incidentId={selection.incident.id} token={session.accessToken} state={attachments.gallery} retry={attachments.retry} />
                 </View>}
+              {opened && detail.state.status === 'success' && <View style={{ backgroundColor: theme.surface, padding: 16, gap: 12 }}>
+                {session?.user.role === 'CITIZEN' && <CitizenInformationRequest incidentId={selection.incident.id} onChanged={() => { setActivityRevision((value) => value + 1); detail.retry(); }} />}
+                {session?.user.role === 'TECHNICIAN' && <TechnicianWorkActions incidentId={selection.incident.id} onAvailability={setTechnicianCanComment} onChanged={() => { setActivityRevision((value) => value + 1); detail.retry(); }} />}
+                <Text accessibilityRole="header" style={{ color: theme.ink, fontSize: 15, fontWeight: '700' }}>Actividad</Text>
+                <IncidentActivityTimeline incidentId={selection.incident.id} revision={`${detail.state.data.updatedAt ?? ''}:${activityRevision}`} />
+                {session?.user.role === 'TECHNICIAN' && technicianCanComment && <IncidentComments incidentId={selection.incident.id} showList={false} allowWrite={detail.state.data.status !== 'CLOSED' && detail.state.data.status !== 'REJECTED'} onCreated={() => setActivityRevision((value) => value + 1)} />}
+              </View>}
             </Animated.View>
           </ScrollView>
         </Animated.View>
       </Animated.View>
     </View>
     <Animated.View style={[styles.backPosition, { top: Math.max(8, top - 54), left: frame.x, opacity: backOpacity }]} pointerEvents={opened ? 'auto' : 'none'}>
-      <Pressable ref={backRef} accessibilityRole="button" accessibilityLabel={backLabel} disabled={!opened} onPress={close} style={({ pressed }) => [styles.backButton, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}>
+      <GlassAction ref={backRef} accessibilityRole="button" accessibilityLabel={backLabel} disabled={!opened} onPress={close} style={({ pressed }) => [styles.backButton, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}>
         <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={20} tintColor={theme.ink} />
-      </Pressable>
+      </GlassAction>
     </Animated.View>
   </View>;
 }

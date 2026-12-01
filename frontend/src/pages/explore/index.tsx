@@ -1,3 +1,4 @@
+import { GlassAction } from '@/components/glass-action';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,6 +12,7 @@ import { MapTopFade } from '@/pages/explore/components/map-top-fade';
 import { useIncidentMapStyle } from './map-style';
 import { startOfPeriod, timeFilters, type TimeFilter } from '@/pages/explore/time-filters';
 import { ThemedText } from '@/components/themed-text';
+import { GlassChip, GlassFilterGroup } from '@/components/glass-chip';
 import { GlassSurface } from '@/components/glass-surface';
 import { TicketGrid } from '@/pages/incidents/components/ticket-grid';
 import { Spacing } from '@/constants/theme';
@@ -176,9 +178,13 @@ export function ExploreMap({ filters, controlsInset, fadeHeight, topEdge = 'tran
   const previewTop = Math.max(firstPreviewTop, Math.min(markerPreviewTop, lastPreviewTop));
 
   const filterControls = !filters && <View style={{ gap: Spacing.two }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><ThemedText type="smallBold">Filtros</ThemedText>{(category || status || period !== 'all') ? <Pressable accessibilityRole="button" onPress={() => { setCategory(''); setStatus(''); setPeriod('all'); setSince(null); setCluster(null); setPreview(null); }}><ThemedText type="linkPrimary">Limpiar</ThemedText></Pressable> : null}</View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.two }} accessibilityLabel="Filtrar por fecha">
-        {timeFilters.map(item => <Pressable key={item.value} accessibilityRole="radio" accessibilityState={{ checked: period === item.value }} onPress={() => { setPeriod(item.value); setSince(startOfPeriod(item.value)); setCluster(null); setPreview(null); }} style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center', backgroundColor: period === item.value ? theme.accentSurface : theme.backgroundElement }}><ThemedText type="smallBold" style={period === item.value ? { color: theme.accentContrast } : undefined}>{item.label}</ThemedText></Pressable>)}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><ThemedText type="smallBold">Filtros</ThemedText>{(category || status || period !== 'all') ? <GlassAction accessibilityRole="button" onPress={() => { setCategory(''); setStatus(''); setPeriod('all'); setSince(null); setCluster(null); setPreview(null); }}><ThemedText type="linkPrimary">Limpiar</ThemedText></GlassAction> : null}</View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <GlassFilterGroup accessibilityRole="radiogroup" accessibilityLabel="Filtrar por fecha" style={{ flexDirection: 'row', gap: Spacing.two }}>
+          {timeFilters.map(item => (
+            <GlassChip key={item.value} label={item.label} clear selected={period === item.value} onPress={() => { setPeriod(item.value); setSince(startOfPeriod(item.value)); setCluster(null); setPreview(null); }} />
+          ))}
+        </GlassFilterGroup>
       </ScrollView>
       <View style={{ flexDirection: 'row', gap: Spacing.two }}>
         <FilterSelect label="Categoría" value={category} options={categories} onChange={value => { setCategory(value); setPreview(null); }} />
@@ -197,7 +203,7 @@ export function ExploreMap({ filters, controlsInset, fadeHeight, topEdge = 'tran
     <View onLayout={({ nativeEvent: { layout: { width, height } } }) => setMapSize(current => current.width === width && current.height === height ? current : { width, height })} style={styles.map}>
       {mapStyle && <IncidentMap key={attempt} items={locations} mapStyle={mapStyle} bottomInset={insets.bottom} topEdge={topEdge === 'progressive' ? 'none' : 'fade'} onSelectCluster={item => { setPreview(null); setPage(0); setCluster(item); }} onViewport={setViewport} onLoaded={handleLoaded} onError={handleError} onSelectIncident={selectIncident} onHoverIncident={hoverPreview ? hoverIncident : undefined} introKey={introKey} zoomRequest={zoomRequest} />}
       {mapStatus === 'loading' && <View accessibilityRole="progressbar" accessibilityLabel="Cargando mapa" style={[StyleSheet.absoluteFill, { backgroundColor: theme.backgroundElement, alignItems: 'center', justifyContent: 'center', gap: Spacing.two }]}><ActivityIndicator /><ThemedText>Cargando mapa…</ThemedText></View>}
-      {mapStatus === 'error' && <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.backgroundElement, alignItems: 'center', justifyContent: 'center', gap: Spacing.two }]}><ThemedText selectable>No se ha podido cargar el mapa.</ThemedText><Pressable accessibilityRole="button" onPress={() => { setMapStatus('loading'); setAttempt(value => value + 1); }}><ThemedText type="linkPrimary">Reintentar</ThemedText></Pressable></View>}
+      {mapStatus === 'error' && <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.backgroundElement, alignItems: 'center', justifyContent: 'center', gap: Spacing.two }]}><ThemedText selectable>No se ha podido cargar el mapa.</ThemedText><GlassAction accessibilityRole="button" onPress={() => { setMapStatus('loading'); setAttempt(value => value + 1); }}><ThemedText type="linkPrimary">Reintentar</ThemedText></GlassAction></View>}
       <MapTopFade height={fadeHeight ?? (filters ? MAP_EDGE_TRANSITION_HEIGHT + 24 : controlsHeight + 32)} progressive={topEdge === 'progressive'}>
           <Svg width="100%" height="100%" aria-hidden>
             <Defs><LinearGradient id={fadeId} x1="0%" y1="0%" x2="0%" y2="100%">
@@ -216,7 +222,7 @@ export function ExploreMap({ filters, controlsInset, fadeHeight, topEdge = 'tran
         </View>
       }
       {zoomControls && process.env.EXPO_OS === 'web' && mapStatus === 'ready' && <View pointerEvents="box-none" style={[styles.zoomColumn, { left: leftInset }]}>
-        <GlassSurface refractive style={[styles.zoom, { borderColor: theme.glassEdge, backgroundColor: theme.filterGlassClear }]}>
+        <GlassSurface variant="clear" style={[styles.zoom, { borderColor: theme.glassEdge, backgroundColor: theme.filterGlassClear }]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Acercar el mapa" onPress={() => zoom(1)} style={({ pressed }) => [styles.zoomButton, { opacity: pressed ? 0.6 : 1 }]}><Plus size={18} color={theme.ink} /></Pressable>
           <View style={[styles.zoomDivider, { backgroundColor: theme.glassEdge }]} />
           <Pressable accessibilityRole="button" accessibilityLabel="Alejar el mapa" onPress={() => zoom(-1)} style={({ pressed }) => [styles.zoomButton, { opacity: pressed ? 0.6 : 1 }]}><Minus size={18} color={theme.ink} /></Pressable>
@@ -224,22 +230,22 @@ export function ExploreMap({ filters, controlsInset, fadeHeight, topEdge = 'tran
       </View>}
       {/* Aviso de estado: píldora de cristal bajo los filtros. La carga solo se anuncia si aún no hay puntos que mostrar. */}
       {mapStatus === 'ready' && (incidents.status === 'error' || (incidents.status === 'loading' && locations.length === 0) || (incidents.status === 'success' && locations.length === 0)) && <View pointerEvents="box-none" style={[styles.noteRow, { top: filterBottom + 8, left: leftInset + 12 }]}>
-        <GlassSurface refractive style={[styles.note, { borderColor: theme.glassEdge }]}>
+        <GlassSurface style={[styles.note, { borderColor: theme.glassEdge }]}>
           {incidents.status === 'error'
-            ? <><ThemedText type="small" accessibilityRole="alert" style={{ color: theme.ink, flexShrink: 1 }}>{incidents.message}</ThemedText><Pressable accessibilityRole="button" onPress={retry}><ThemedText type="linkPrimary">Reintentar</ThemedText></Pressable></>
+            ? <><ThemedText type="small" accessibilityRole="alert" style={{ color: theme.ink, flexShrink: 1 }}>{incidents.message}</ThemedText><GlassAction accessibilityRole="button" onPress={retry}><ThemedText type="linkPrimary">Reintentar</ThemedText></GlassAction></>
             : <ThemedText type="small" accessibilityLiveRegion="polite" style={{ color: theme.ink }}>{incidents.status === 'loading' ? 'Cargando incidencias…' : 'No hay incidencias en esta zona con los filtros seleccionados.'}</ThemedText>}
         </GlassSurface>
       </View>}
       {cluster && <View style={[StyleSheet.absoluteFill, { top: controlsInset ?? 0, left: leftInset, backgroundColor: theme.background, padding: Spacing.three }]} accessibilityViewIsModal>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two }}><ThemedText type="smallBold">{cluster.count} incidencias agrupadas</ThemedText><Pressable accessibilityRole="button" onPress={() => setCluster(null)}><ThemedText type="linkPrimary">Cerrar</ThemedText></Pressable></View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two }}><ThemedText type="smallBold">{cluster.count} incidencias agrupadas</ThemedText><GlassAction accessibilityRole="button" onPress={() => setCluster(null)}><ThemedText type="linkPrimary">Cerrar</ThemedText></GlassAction></View>
         {members.status === 'loading' && <ActivityIndicator accessibilityLabel="Cargando incidencias" />}
-        {members.status === 'error' && <Pressable accessibilityRole="button" onPress={retry}><ThemedText type="linkPrimary">Error al cargar. Reintentar</ThemedText></Pressable>}
+        {members.status === 'error' && <GlassAction accessibilityRole="button" onPress={retry}><ThemedText type="linkPrimary">Error al cargar. Reintentar</ThemedText></GlassAction>}
         {members.status === 'success' && <><ScrollView>{members.data.map(item => <Pressable key={item.id} accessibilityRole="button" onPress={() => setPreview({ item, x: mapSize.width / 2, y: mapSize.height / 2 })} style={{ paddingVertical: Spacing.two }}><ThemedText>{item.title || 'Incidencia sin título'} →</ThemedText></Pressable>)}</ScrollView>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Pressable accessibilityRole="button" disabled={page === 0} onPress={() => setPage(page - 1)}><ThemedText type="linkPrimary">{page > 0 ? 'Anterior' : ''}</ThemedText></Pressable><ThemedText>Página {page + 1}</ThemedText><Pressable accessibilityRole="button" disabled={(page + 1) * 50 >= cluster.count} onPress={() => setPage(page + 1)}><ThemedText type="linkPrimary">{(page + 1) * 50 < cluster.count ? 'Siguiente' : ''}</ThemedText></Pressable></View></>}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><GlassAction accessibilityRole="button" disabled={page === 0} onPress={() => setPage(page - 1)}><ThemedText type="linkPrimary">{page > 0 ? 'Anterior' : ''}</ThemedText></GlassAction><ThemedText>Página {page + 1}</ThemedText><GlassAction accessibilityRole="button" disabled={(page + 1) * 50 >= cluster.count} onPress={() => setPage(page + 1)}><ThemedText type="linkPrimary">{(page + 1) * 50 < cluster.count ? 'Siguiente' : ''}</ThemedText></GlassAction></View></>}
       </View>}
       {preview?.item.id && previewWidth > 0 && <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
         {!hoverPreview && <Pressable accessible={false} importantForAccessibility="no" onPress={closeSelection} style={StyleSheet.absoluteFill} />}
-        <GlassSurface refractive accessibilityViewIsModal={!hoverPreview} onPointerEnter={hoverPreview ? enterPreview : undefined} onPointerLeave={hoverPreview ? leavePreview : undefined} onLayout={event => setPreviewHeight(event.nativeEvent.layout.height)} style={[styles.preview, {
+        <GlassSurface accessibilityViewIsModal={!hoverPreview} onPointerEnter={hoverPreview ? enterPreview : undefined} onPointerLeave={hoverPreview ? leavePreview : undefined} onLayout={event => setPreviewHeight(event.nativeEvent.layout.height)} style={[styles.preview, {
           left: previewLeft, top: previewTop, width: previewWidth, maxHeight: Math.max(0, mapSize.height - 16), borderColor: theme.glassEdge,
         }]}>
           <ScrollView contentContainerStyle={styles.previewContent} keyboardShouldPersistTaps="handled">
@@ -248,11 +254,11 @@ export function ExploreMap({ filters, controlsInset, fadeHeight, topEdge = 'tran
                 <ThemedText accessibilityRole="header" type="smallBold" style={{ color: theme.ink }}>{preview.item.title?.trim() || 'Incidencia sin título'}</ThemedText>
                 <ThemedText type="small" style={{ color: theme.muted }}>{categories.find(category => category.value === preview.item.category)?.label ?? preview.item.category ?? 'Categoría no disponible'}</ThemedText>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Cerrar vista previa" onPress={closeSelection} style={styles.closePreview}>
+              <GlassAction accessibilityRole="button" accessibilityLabel="Cerrar vista previa" onPress={closeSelection} style={styles.closePreview}>
                 <X size={20} color={theme.ink} />
-              </Pressable>
+              </GlassAction>
             </View>
-            <GlassSurface refractive style={[styles.openGlass, { borderColor: theme.glassEdge, backgroundColor: theme.glassSelected }]}>
+            <GlassSurface style={[styles.openGlass, { borderColor: theme.glassEdge, backgroundColor: theme.glassSelected }]}>
               <Pressable accessibilityRole="button" onPress={() => {
                 if (!preview.item.id) return;
                 if (onOpenIncident) { onOpenIncident(preview.item); setPreview(null); }

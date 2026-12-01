@@ -2,20 +2,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getIncidentDetail } from '@/pages/incident-detail/services/incident-detail-service';
 import { ApiError } from '@/services/api-client';
+import { getPendingInformation, type PendingInformation } from '@/services/incident-workflow';
 import type { IncidentDetail } from '@/types/incidents';
 
 import { useAdminIncidents } from './admin-incidents-context';
 import { submitReview, type ReviewCommand } from './review-service';
 
 type ReadError = { message: string; retryable: boolean };
-type DetailResult = { attempt: number; incident?: IncidentDetail; error?: ReadError };
+type DetailResult = { attempt: number; incident?: IncidentDetail; pending?: PendingInformation | null; error?: ReadError };
 
 const confirmations: Record<ReviewCommand['action'], string> = {
   edit: 'Cambios guardados.',
   'request-information': 'Solicitud registrada en el historial.',
+  'cancel-information': 'Solicitud cancelada. Ya puedes continuar con la revisión.',
   reject: 'Incidencia descartada.',
   validate: 'Incidencia validada.',
   assign: 'Incidencia asignada.',
+  reassign: 'Trabajo reasignado.',
+  withdraw: 'Asignación retirada.',
+  close: 'Incidencia cerrada.',
+  reopen: 'Incidencia reabierta.',
 };
 
 function detailError(cause: unknown): ReadError {
@@ -49,8 +55,9 @@ export function useIncidentReview(id: string | undefined) {
   useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
-    getIncidentDetail(id, controller.signal).then((incident) => {
-      if (!controller.signal.aborted) setResult({ attempt, incident });
+    getIncidentDetail(id, controller.signal).then(async (incident) => {
+      const pending = incident.status === 'REPORTED' ? await getPendingInformation(id, controller.signal) : null;
+      if (!controller.signal.aborted) setResult({ attempt, incident, pending });
     }).catch((cause: unknown) => {
       if (controller.signal.aborted) return;
       const error = detailError(cause);
@@ -65,11 +72,16 @@ export function useIncidentReview(id: string | undefined) {
     ? (loading ? undefined : result?.error)
     : { message: 'Identificador de incidencia no válido.', retryable: false };
   const reviewable = incident?.status === 'REPORTED';
-  const assignable = incident?.status === 'VALIDATED';
+  const assignable = incident?.status === 'VALIDATED' || incident?.status === 'REOPENED';
+  const workActive = incident?.status === 'ASSIGNED' || incident?.status === 'IN_PROGRESS';
+  const verifiable = incident?.status === 'RESOLVED';
   const locked = busy !== null || loading || !!readError;
 
   async function submit(command: ReviewCommand) {
-    const allowed = command.action === 'assign' ? assignable : reviewable;
+    const allowed = command.action === 'edit' ? !!incident
+      : command.action === 'assign' ? assignable
+        : command.action === 'reassign' || command.action === 'withdraw' ? workActive
+          : command.action === 'close' || command.action === 'reopen' ? verifiable : reviewable;
     if (!id || !allowed || locked || inFlight.current) return false;
     inFlight.current = true;
     setBusy(command.action);
@@ -85,9 +97,14 @@ export function useIncidentReview(id: string | undefined) {
       if (!mounted.current) return false;
       if (cause instanceof ApiError && cause.status === 409) {
         refreshList();
-        setNotice({ text: 'La incidencia ha cambiado. Se está actualizando su estado.', conflict: true });
+        setNotice({
+          text: command.action === 'edit'
+            ? 'La incidencia ha cambiado. Revisa su estado antes de volver a intentarlo.'
+            : cause.message || 'La incidencia ha cambiado. Se está actualizando su estado.',
+          conflict: true,
+        });
         refresh();
-        return true;
+        return false;
       }
       const fields = cause instanceof ApiError ? Object.values(cause.fields) : [];
       setActionError(fields.length ? fields.join(' ') : cause instanceof Error ? cause.message : 'No se ha podido completar la acción.');
@@ -98,5 +115,5 @@ export function useIncidentReview(id: string | undefined) {
     }
   }
 
-  return { incident, busy, loading, readError, notice, actionError, reviewable, assignable, locked, refresh, clearFeedback, submit };
+  return { incident, pendingInformation: result?.pending, busy, loading, readError, notice, actionError, reviewable, assignable, workActive, verifiable, locked, refresh, clearFeedback, submit };
 }

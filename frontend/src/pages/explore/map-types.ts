@@ -1,6 +1,8 @@
 import type { StyleSpecification } from 'maplibre-gl';
 
 export const MAP_EDGE_TRANSITION_HEIGHT = 56;
+export const MALAGA_MAP_CENTER: [number, number] = [-4.4214, 36.7213];
+export const MALAGA_MAP_ZOOM = 12.5;
 
 export type MapItem = {
   type: 'incident' | 'cluster'; id: string | null; title: string | null;

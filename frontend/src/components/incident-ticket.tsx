@@ -1,7 +1,8 @@
+import { GlassAction } from '@/components/glass-action';
 import { Image, type ImageSource } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Linking, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 import { Fonts } from '@/constants/theme';
@@ -25,7 +26,7 @@ type TicketIncident = Pick<IncidentDetail, 'title' | 'description' | 'category' 
   priority?: string | null;
   history?: IncidentDetail['history'];
   atmosphericData?: IncidentDetail['atmosphericData'];
-  imageUri?: string | null;
+  imageUri?: IncidentDetail['imageUri'];
 };
 
 const priorities: Record<string, string> = { LOW: 'Baja', MEDIUM: 'Media', HIGH: 'Alta', CRITICAL: 'Crítica' };
@@ -49,12 +50,27 @@ export function TicketHeader({ title, status, draft = false, compact = false }: 
   </View>;
 }
 
-export function TicketPhoto({ uri, source, compact = false, style }: { uri?: string | null; source?: ImageSource; compact?: boolean; style?: StyleProp<ViewStyle> }) {
+export function TicketPhoto({ uri, source, compact = false, fitToImage = false, style }: { uri?: string | null; source?: ImageSource; compact?: boolean; fitToImage?: boolean; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
   const [failed, setFailed] = useState(false);
-  return <View style={[compact ? styles.thumbnail : styles.photo, compact && { backgroundColor: theme.backgroundElement }, Platform.OS === 'web' && styles.monochromePhoto, style]}>
-    {(source || uri) && !failed ? <Image source={source ?? { uri: uri ?? undefined }} cachePolicy={source ? 'none' : undefined} contentFit="cover" accessibilityLabel="Imagen de la incidencia" onError={() => setFailed(true)} style={StyleSheet.absoluteFill} /> :
-      <View accessibilityLabel="Sin imagen" style={[styles.photoPlaceholder, compact && styles.thumbnailPlaceholder]}>
+  const [imageRatio, setImageRatio] = useState<number>();
+  const adaptive = fitToImage && !compact;
+  const hasImage = Boolean(source || uri) && !failed;
+  const aspectRatio = hasImage && imageRatio ? Math.max(0.75, Math.min(2.4, imageRatio)) : 4 / 3;
+
+  return <View style={[compact ? styles.thumbnail : styles.photo, compact && { backgroundColor: theme.backgroundElement }, Platform.OS === 'web' && styles.monochromePhoto, adaptive && [styles.adaptivePhoto, { aspectRatio }], style]}>
+    {hasImage ? <Image
+      source={source ?? { uri: uri ?? undefined }}
+      cachePolicy={source ? 'none' : undefined}
+      contentFit={adaptive ? 'contain' : 'cover'}
+      accessibilityLabel="Imagen de la incidencia"
+      onLoad={adaptive ? ({ source: { width, height } }) => {
+        if (width > 0 && height > 0) setImageRatio(width / height);
+      } : undefined}
+      onError={() => setFailed(true)}
+      style={StyleSheet.absoluteFill}
+    /> :
+      <View accessibilityLabel="Sin imagen" style={[styles.photoPlaceholder, compact && styles.thumbnailPlaceholder, adaptive && styles.adaptivePlaceholder]}>
         <SymbolView name={{ ios: 'photo', android: 'image', web: 'image' }} size={compact ? 20 : 28} tintColor={compact ? theme.muted : theme.ticketMuted} />
         {!compact && <Text style={[styles.placeholderText, { color: theme.ticketMuted }]}>Sin imagen</Text>}
       </View>}
@@ -120,7 +136,7 @@ export function IncidentTicketContent({ incident, draft = false, cover, onChange
           <Text selectable style={[styles.coordinates, { color: theme.ticketMuted }]}>{coordinate.latitude.toFixed(5)}, {coordinate.longitude.toFixed(5)}</Text>
         </View>
       </> : <View style={styles.mapPlaceholder}><Text style={[styles.placeholderText, { color: theme.ticketMuted }]}>Ubicación no disponible</Text></View>}
-      {onChangeLocation && <Pressable accessibilityRole="button" onPress={onChangeLocation} style={styles.changeLocation}><Text style={[styles.link, { color: theme.ticketInk }]}>Cambiar ubicación</Text></Pressable>}
+      {onChangeLocation && <GlassAction accessibilityRole="button" onPress={onChangeLocation} style={styles.changeLocation}><Text style={[styles.link, { color: theme.ticketInk }]}>Cambiar ubicación</Text></GlassAction>}
     </View>
     <View style={[styles.section, styles.divider, { borderColor: '#858585' }]}>
       <Text style={[styles.sectionTitle, { color: theme.ticketInk }]}>Historial</Text>
@@ -140,6 +156,8 @@ export function IncidentTicketContent({ incident, draft = false, cover, onChange
 }
 
 const styles = StyleSheet.create({
+  adaptivePhoto: { flex: 0, width: '100%', minHeight: 104, maxHeight: 312 },
+  adaptivePlaceholder: { minHeight: 0 },
   thumbnail: { width: 64, height: 64, borderRadius: 10, borderCurve: 'continuous', overflow: 'hidden' },
   thumbnailPlaceholder: { minHeight: 0 },
   monochromePhoto: { filter: 'grayscale(1)' },

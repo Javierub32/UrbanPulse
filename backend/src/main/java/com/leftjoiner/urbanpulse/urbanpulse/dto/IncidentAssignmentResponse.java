@@ -7,6 +7,7 @@ import lombok.Getter;
 @Getter
 @AllArgsConstructor
 public class IncidentAssignmentResponse {
+    private final UUID id;
     private final String department;
     private final String team;
     private final UUID technicianId;

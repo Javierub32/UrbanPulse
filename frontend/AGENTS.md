@@ -12,3 +12,7 @@ Expo 57, React Native, TypeScript y Expo Router. Prioriza móvil y compatibilida
   específicos de una página viven en `src/pages/<nombre-pagina>/`.
   Los componentes y hooks compartidos entre páginas permanecen en las
   carpetas compartidas existentes.
+- Los botones de acción de toda la aplicación usan el estilo de cristal
+  compartido, coherente con las acciones de revisión de incidencias. Reutiliza
+  `GlassAction`, `GlassSurface` y los componentes de botón existentes; conserva el contraste,
+  los estados de interacción y las preferencias de transparencia reducida.

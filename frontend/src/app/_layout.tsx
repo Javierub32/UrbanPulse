@@ -1,3 +1,4 @@
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import "../../global.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
@@ -8,7 +9,7 @@ import {
 import { Stack } from "expo-router/stack";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, useColorScheme, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { AuthButton, AuthError, AuthScreen } from "@/components/auth-form";
 import { useTheme } from "@/hooks/use-theme";

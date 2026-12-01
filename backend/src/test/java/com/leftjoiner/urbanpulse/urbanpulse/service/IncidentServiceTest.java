@@ -4,6 +4,7 @@ import com.leftjoiner.urbanpulse.urbanpulse.dto.IncidentRequest;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.UserEntity;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentCategory;
 import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.IncidentStatus;
+import com.leftjoiner.urbanpulse.urbanpulse.entity.enums.Priority;
 import org.springframework.security.authentication.BadCredentialsException;
 import com.leftjoiner.urbanpulse.urbanpulse.mapper.IncidentMapper;
 import com.leftjoiner.urbanpulse.urbanpulse.mapper.AtmosphericContextMapper;
@@ -41,7 +42,7 @@ class IncidentServiceTest {
         verifyNoInteractions(history);
     }
     @Test
-    void createsReportedIncidentWithNoPriorityAndWgs84Location() {
+    void createsReportedIncidentWithMediumPriorityAndWgs84Location() {
         var incidents = mock(IncidentRepository.class);
         var users = mock(UserRepository.class);
         var mapper = new IncidentMapper();
@@ -60,7 +61,7 @@ class IncidentServiceTest {
         assertEquals(user.getId(), response.getUserId());
         assertEquals("Farola", response.getTitle());
         assertEquals(IncidentStatus.REPORTED, response.getStatus());
-        assertNull(response.getPriority());
+        assertEquals(Priority.MEDIUM, response.getPriority());
         assertEquals(response.getRegisteredAt(), response.getUpdatedAt());
         assertNotNull(response.getRegisteredAt());
         var entity = mapper.toEntity(request);
