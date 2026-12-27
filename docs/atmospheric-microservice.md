@@ -6,7 +6,7 @@ El equipo ha elegido Open-Meteo para precipitación y calidad del aire. La [comp
 
 ## Flujo de esta entrega
 
-1. Cargar en PostgreSQL propio una incidencia de desarrollo con el mismo UUID que un aviso de prueba visible en la app, coordenadas y `registeredAt` en UTC. Usar datos ficticios y un mecanismo de carga exclusivo de desarrollo. No crear un endpoint público de escritura.
+1. Para las pruebas manuales, quien pruebe la app prepara en el PostgreSQL local una solicitud con el UUID, las coordenadas y la fecha `registeredAt` en UTC del aviso de prueba. El servicio arranca sin insertar ejemplos.
 2. Una tarea `@Scheduled` consulta las dos APIs de Open-Meteo para las incidencias pendientes o incompletas. Para las 14:32 UTC se busca la marca de las 14:00 UTC, aunque la tarea se ejecute al día siguiente. Conservar las lecturas válidas si falla una consulta. No convertir ausencias en ceros.
 3. El frontend pide `GET /api/incidents/{id}` y después `GET /api/atmospheric-data/incidents/{id}` (ruta propuesta). La segunda petición lee datos locales. Si falla, la incidencia sigue visible.
 
@@ -14,7 +14,7 @@ El equipo ha elegido Open-Meteo para precipitación y calidad del aire. La [comp
 
 - [x] **1. Alcance y seguimiento.** Proveedor elegido, rama preparada e issue creada.
 - [x] **2. Proyecto Maven en VS Code.** Creado `atmospheric-service/` con Java 17 y Spring Boot 4.1.1. Desde esa carpeta ejecutar `.\mvnw.cmd spring-boot:run`. Verificado `GET http://localhost:8081/api/health` con HTTP 200 y `{"status":"UP"}`.
-- [ ] **3. Persistencia.** Añadir PostgreSQL, JPA y Flyway. Crear migraciones para solicitudes y lecturas. Probar carga local de un UUID conocido y persistencia tras reiniciar.
+- [x] **3. Persistencia.** Añadir PostgreSQL, JPA y Flyway. Crear migraciones para solicitudes y lecturas. Probar carga local de un UUID conocido y persistencia tras reiniciar.
 - [ ] **4. API de lectura.** Acordar contrato, permisos y formato con el frontend. Crear entidad, repositorio, servicio, DTO y controlador. Probar UUID válido, inválido y sin lecturas.
 - [ ] **5. Open-Meteo y ejecución periódica.** Adaptar el cliente de #43. Solicitar precipitación en mm y PM2.5, PM10 y NO₂ en µg/m³. Guardar fuente, hora, unidad y coordenadas. Configurar intervalo y tiempos máximos. Repetir dos ciclos y comprobar unicidad por incidencia, fuente, variable y hora.
 - [ ] **6. Docker.** Completar Dockerfile, compose.yml y .env.example. Verificar arranque limpio de API y PostgreSQL con volumen propio.
