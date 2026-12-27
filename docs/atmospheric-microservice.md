@@ -1,0 +1,26 @@
+# Microservicio atmosférico de UrbanPulse
+
+[Issue #64](https://github.com/Javierub32/UrbanPulse/issues/64) · Rama `feat/microservice-atmospheric` · [Integración actual](atmospheric-data.md)
+
+El equipo ha elegido Open-Meteo para precipitación y calidad del aire. La [comparativa con AEMET](comparativa-aemet-open-meteo.md) recoge las alternativas estudiadas. RabbitMQ y Circuit Breaker quedan para la integración conjunta.
+
+## Flujo de esta entrega
+
+1. Cargar en PostgreSQL propio una incidencia de desarrollo con el mismo UUID que un aviso de prueba visible en la app, coordenadas y `registeredAt` en UTC. Usar datos ficticios y un mecanismo de carga exclusivo de desarrollo. No crear un endpoint público de escritura.
+2. Una tarea `@Scheduled` consulta las dos APIs de Open-Meteo para las incidencias pendientes o incompletas. Para las 14:32 UTC se busca la marca de las 14:00 UTC, aunque la tarea se ejecute al día siguiente. Conservar las lecturas válidas si falla una consulta. No convertir ausencias en ceros.
+3. El frontend pide `GET /api/incidents/{id}` y después `GET /api/atmospheric-data/incidents/{id}` (ruta propuesta). La segunda petición lee datos locales. Si falla, la incidencia sigue visible.
+
+## Fases y comprobaciones
+
+- [x] **1. Alcance y seguimiento.** Proveedor elegido, rama preparada e issue creada.
+- [x] **2. Proyecto Maven en VS Code.** Creado `atmospheric-service/` con Java 17 y Spring Boot 4.1.1. Desde esa carpeta ejecutar `.\mvnw.cmd spring-boot:run`. Verificado `GET http://localhost:8081/api/health` con HTTP 200 y `{"status":"UP"}`.
+- [ ] **3. Persistencia.** Añadir PostgreSQL, JPA y Flyway. Crear migraciones para solicitudes y lecturas. Probar carga local de un UUID conocido y persistencia tras reiniciar.
+- [ ] **4. API de lectura.** Acordar contrato, permisos y formato con el frontend. Crear entidad, repositorio, servicio, DTO y controlador. Probar UUID válido, inválido y sin lecturas.
+- [ ] **5. Open-Meteo y ejecución periódica.** Adaptar el cliente de #43. Solicitar precipitación en mm y PM2.5, PM10 y NO₂ en µg/m³. Guardar fuente, hora, unidad y coordenadas. Configurar intervalo y tiempos máximos. Repetir dos ciclos y comprobar unicidad por incidencia, fuente, variable y hora.
+- [ ] **6. Docker.** Completar Dockerfile, compose.yml y .env.example. Verificar arranque limpio de API y PostgreSQL con volumen propio.
+- [ ] **7. Composición en desarrollo.** Configurar la URL de la API en Expo. Verificar ambas llamadas con el mismo UUID. Mantener el flujo actual en producción hasta disponer de eventos reales. Comprobar la pantalla con la API atmosférica apagada.
+- [ ] **8. Pruebas y DEMO.** Consolidar pruebas unitarias, de integración y manuales. Documentar ejecución, datos de prueba, casos parciales, fallos y atribución a Open-Meteo y CAMS ENSEMBLE.
+
+## Integración posterior con el grupo
+
+Conectar los eventos reales mediante RabbitMQ compartido, añadir Circuit Breaker y comprobar el flujo desde la creación de una incidencia. Acordar la transición de los datos históricos y retirar la integración anterior cuando se valide el reemplazo. Hasta entonces, una incidencia nueva no se registra automáticamente en el microservicio.
