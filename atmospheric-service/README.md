@@ -34,6 +34,58 @@ docker compose exec -T atmospheric-db psql -U atmospheric -d atmospheric -c "SEL
 
 Los comandos usan el usuario y la base de la plantilla. En una instalación nueva, la tabla de solicitudes está vacía. Las coordenadas de la solicitud indican el lugar del aviso. Las de la lectura corresponden a la celda de Open-Meteo. Los instantes se guardan con zona horaria. El endpoint de salud solo confirma que responde HTTP.
 
+## Consulta por incidencia
+
+`GET /api/atmospheric-data/incidents/{incidentId}` recibe un UUID y la cabecera
+`Authorization: Bearer <token>` del inicio de sesión de UrbanPulse. No necesita cuerpo.
+En Postman selecciona GET, usa la URL de abajo y configura Authorization → Bearer Token.
+Sustituye el UUID por uno accesible para tu usuario. El siguiente ejemplo es ilustrativo.
+
+```http
+GET http://localhost:8081/api/atmospheric-data/incidents/550e8400-e29b-41d4-a716-446655440000
+```
+
+```json
+{
+  "incidentId": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "PARTIAL",
+  "atmosphericData": [
+    {"key":"precipitation","value":"0.0","unit":"mm","source":"Open-Meteo","observedAt":"2026-12-15T14:00:00Z"}
+  ]
+}
+```
+
+El estado procede de la solicitud local. `PENDING` indica que espera procesamiento,
+`PARTIAL` incluye las lecturas disponibles, `COMPLETE` indica que se completó el
+procesamiento y `UNAVAILABLE` indica ausencia de datos válidos. Sin lecturas se
+devuelve `[]`. El valor es texto para mantener el contrato de Expo. Cero es un dato válido.
+
+| HTTP | Interpretación |
+|---|---|
+| 200 | Solicitud encontrada, incluso si sigue pendiente |
+| 400 | UUID mal formado |
+| 401 | Falta el token o Incidencias lo rechaza |
+| 403 | El rol carece de permiso |
+| 404 | Incidencia inexistente, inaccesible o sin solicitud local |
+| 503 | No se pudo comprobar el acceso o consultar la base local |
+
+Los errores previstos usan `application/problem+json`. Una base recién creada sin
+solicitudes devuelve 404 para un UUID autorizado. Para obtener 200 en desarrollo,
+prepara manualmente una solicitud local con el mismo UUID que la incidencia.
+
+### Comprobación de acceso
+
+Antes de consultar PostgreSQL, el servicio reenvía el token a
+`GET /api/incidents/{incidentId}` y exige un 200. La API de incidencias comprueba
+propiedad, asignación y rol. Se descarta el cuerpo. El cliente no sigue redirecciones.
+Esto añade una llamada al detalle por consulta. Si en la integración grupal se
+acuerda una comprobación más ligera, se puede sustituir `IncidentAccessClient`.
+
+Configura `INCIDENTS_BASE_URL` con el origen de confianza de la API de incidencias
+(por defecto `http://localhost:8080`, sin ruta). Usa HTTPS fuera del desarrollo local.
+`INCIDENTS_TIMEOUT` limita la espera (por defecto `2s`). El endpoint de salud
+permanece independiente. No se contacta con Open-Meteo durante la lectura.
+
 ## Pruebas y parada
 
 ```powershell
