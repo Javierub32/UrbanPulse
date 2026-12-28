@@ -7,7 +7,7 @@ El equipo ha elegido Open-Meteo para precipitación y calidad del aire. La [comp
 ## Flujo de esta entrega
 
 1. Para las pruebas manuales, quien pruebe la app prepara en el PostgreSQL local una solicitud con el UUID, las coordenadas y la fecha `registeredAt` en UTC del aviso de prueba. El servicio arranca sin insertar ejemplos.
-2. Una tarea `@Scheduled` consulta las dos APIs de Open-Meteo para las incidencias pendientes o incompletas. Para las 14:32 UTC se busca la marca de las 14:00 UTC, aunque la tarea se ejecute al día siguiente. Conservar las lecturas válidas si falla una consulta. No convertir ausencias en ceros.
+2. Una tarea `@Scheduled` consulta Open-Meteo para la hora UTC más cercana al registro. A las 14:10 se usan las 14:00 para lluvia y aire. Desde las 14:30 se usan las 15:00 para ambos productos y se espera a alcanzar esa hora. Se mantienen las lecturas válidas si falla una consulta y se omiten los valores ausentes.
 3. El frontend pide `GET /api/incidents/{id}` y después `GET /api/atmospheric-data/incidents/{id}` (ruta propuesta). La segunda petición lee datos locales. Si falla, la incidencia sigue visible.
 
 ## Fases y comprobaciones
@@ -16,7 +16,7 @@ El equipo ha elegido Open-Meteo para precipitación y calidad del aire. La [comp
 - [x] **2. Proyecto Maven en VS Code.** Creado `atmospheric-service/` con Java 17 y Spring Boot 4.1.1. Desde esa carpeta ejecutar `.\mvnw.cmd spring-boot:run`. Verificado `GET http://localhost:8081/api/health` con HTTP 200 y `{"status":"UP"}`.
 - [x] **3. Persistencia.** Añadir PostgreSQL, JPA y Flyway. Crear migraciones para solicitudes y lecturas. Probar carga local de un UUID conocido y persistencia tras reiniciar.
 - [x] **4. API de lectura.** [Contrato HTTP y autorización](../atmospheric-service/README.md#consulta-por-incidencia). Consulta local por UUID con comprobación previa de permisos en Incidencias. Pruebas automatizadas con Incidencias simulada. Validación manual pendiente.
-- [ ] **5. Open-Meteo y ejecución periódica.** Adaptar el cliente de #43. Solicitar precipitación en mm y PM2.5, PM10 y NO₂ en µg/m³. Guardar fuente, hora, unidad y coordenadas. Configurar intervalo y tiempos máximos. Repetir dos ciclos y comprobar unicidad por incidencia, fuente, variable y hora.
+- [x] **5. Open-Meteo y ejecución periódica.** Adaptar el cliente de #43. Solicitar precipitación en mm y PM2.5, PM10 y NO₂ en µg/m³. Guardar fuente, hora, unidad y coordenadas. Configurar intervalo y tiempos máximos. Repetir dos ciclos y comprobar unicidad por incidencia, fuente, variable y hora.
 - [ ] **6. Docker.** Completar Dockerfile, compose.yml y .env.example. Verificar arranque limpio de API y PostgreSQL con volumen propio.
 - [ ] **7. Composición en desarrollo.** Configurar la URL de la API en Expo. Verificar ambas llamadas con el mismo UUID. Mantener el flujo actual en producción hasta disponer de eventos reales. Comprobar la pantalla con la API atmosférica apagada.
 - [ ] **8. Pruebas y DEMO.** Consolidar pruebas unitarias, de integración y manuales. Documentar ejecución, datos de prueba, casos parciales, fallos y atribución a Open-Meteo y CAMS ENSEMBLE.

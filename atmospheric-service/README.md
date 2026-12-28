@@ -86,6 +86,58 @@ Configura `INCIDENTS_BASE_URL` con el origen de confianza de la API de incidenci
 `INCIDENTS_TIMEOUT` limita la espera (por defecto `2s`). El endpoint de salud
 permanece independiente. No se contacta con Open-Meteo durante la lectura.
 
+## Actualización automática con Open-Meteo
+
+Al arrancar, Spring busca hasta 25 solicitudes pendientes o parciales y vuelve a
+ejecutar la tarea 30 minutos después de terminar cada ciclo. Las solicitudes sin
+intentos tienen prioridad y después se procesan las menos recientes. Sin solicitudes
+no hay llamadas externas. La creación automática de solicitudes queda pendiente
+de RabbitMQ. El GET de consulta nunca dispara descargas.
+
+| Variable en .env | Valor inicial | Uso |
+|---|---|---|
+| ATMOSPHERIC_SYNC_ENABLED | true | Desactivar con false para trabajar sin tráfico externo |
+| ATMOSPHERIC_SYNC_DELAY | 30m | Espera entre ciclos, por ejemplo 1m en desarrollo |
+| ATMOSPHERIC_SYNC_BATCH_SIZE | 25 | Máximo de solicitudes por ciclo |
+| OPEN_METEO_CONNECT_TIMEOUT | 2s | Tiempo máximo para conectar |
+| OPEN_METEO_REQUEST_TIMEOUT | 4s | Tiempo máximo configurado por petición |
+| OPEN_METEO_WEATHER_URL | https://api.open-meteo.com/v1/forecast | Precipitación |
+| OPEN_METEO_AIR_URL | https://air-quality-api.open-meteo.com/v1/air-quality | PM2.5, PM10 y NO₂ |
+
+Reinicia la aplicación después de modificar la configuración. Solo se envían las
+coordenadas y los parámetros de consulta, sin UUID ni credenciales de UrbanPulse.
+Las cuatro variables usan la hora UTC más cercana a `registeredAt`. A los
+30 minutos exactos se elige la hora siguiente. La precipitación en mm es el
+acumulado de los 60 minutos anteriores a esa marca. Por ejemplo, a las 15:10
+se muestra la lluvia de 14:00 a 15:00. A las 15:30 se muestra la de 15:00 a
+16:00, que puede incluir lluvia posterior al aviso.
+
+| Registro UTC | Precipitación | Aire |
+|---|---|---|
+| 15:00 | 15:00 | 15:00 |
+| 15:10 | 15:00 | 15:00 |
+| 15:30 | 16:00 | 16:00 |
+| 15:59 | 16:00 | 16:00 |
+| 23:59 | 00:00 del día siguiente | 00:00 del día siguiente |
+
+El primer ciclo elegible es el que comienza una vez registrada la incidencia
+y alcanzada la hora elegida. Mientras tanto la solicitud no consume intentos. Cada lectura
+conserva su propia marca `observedAt`, unidad, celda, momento de consulta y fuente.
+
+- Cuatro variables guardadas dejan la solicitud en COMPLETE y fuera del lote.
+- Cada ciclo con ambas respuestas procesables y menos de cuatro variables acumuladas
+  suma un intento incompleto. Tras tres, se conserva PARTIAL si hay alguna lectura
+  o se marca UNAVAILABLE si no hay ninguna. En ambos casos se dejan de hacer llamadas.
+- Los fallos HTTP, de conexión o de análisis del JSON no consumen esos tres intentos.
+  Se conservan las lecturas válidas y se vuelve a intentar en ciclos posteriores.
+  Un error HTTP persistente requerirá revisar la configuración o cobertura.
+- Una corrección de la misma variable, fuente, incidencia y hora actualiza la fila.
+  Una ausencia posterior nunca borra la lectura ya guardada.
+
+Fuentes y atribución: [Open-Meteo Weather API](https://open-meteo.com/en/docs)
+y [Open-Meteo Air Quality API / CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api).
+Antes de aumentar la frecuencia o el lote, revisa los [límites del proveedor](https://open-meteo.com/en/terms).
+
 ## Pruebas y parada
 
 ```powershell
@@ -94,6 +146,6 @@ $env:ATMOSPHERIC_DB_TEST = 'true'
 Remove-Item Env:ATMOSPHERIC_DB_TEST
 ```
 
-Activa esta prueba solo contra la base local de desarrollo. Flyway aplica las migraciones pendientes y la transacción de prueba revierte las filas temporales. Sin la variable se ejecuta la prueba web y se omite la de persistencia.
+Activa las pruebas de PostgreSQL solo contra la base local de desarrollo. Flyway aplica las migraciones pendientes y las transacciones de prueba revierten las filas temporales. Sin la variable se omiten las pruebas de persistencia. Las pruebas de sincronización usan un servidor HTTP local simulado y el planificador automático está desactivado durante las pruebas de base de datos.
 
 Detén la API con Ctrl+C. Usa `docker compose stop` para parar PostgreSQL y `docker compose up -d --wait` para recuperarlo. El volumen conserva las filas. Evita `down -v` si quieres mantener los datos.
