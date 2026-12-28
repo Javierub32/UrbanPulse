@@ -13,6 +13,7 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AtmosphericRequest {
+    public static final int MAX_INCOMPLETE_RESPONSES = 3;
     @Id
     private UUID incidentId;
     private double latitude;
@@ -21,6 +22,17 @@ public class AtmosphericRequest {
 
     @Enumerated(EnumType.STRING)
     private RequestStatus status = RequestStatus.PENDING;
+
+    private Instant lastAttemptAt;
+    private int incompleteResponses;
+
+    public void recordAttempt(Instant at, boolean bothResponded, boolean complete, boolean hasData) {
+        lastAttemptAt = at;
+        if (bothResponded && !complete) incompleteResponses++;
+        if (complete) status = RequestStatus.COMPLETE;
+        else if (hasData) status = RequestStatus.PARTIAL;
+        else if (incompleteResponses >= MAX_INCOMPLETE_RESPONSES) status = RequestStatus.UNAVAILABLE;
+    }
 
     public AtmosphericRequest(UUID incidentId, double latitude, double longitude, Instant registeredAt) {
         this.incidentId = incidentId;
