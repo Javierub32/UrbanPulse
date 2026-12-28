@@ -30,17 +30,22 @@ public class AtmosphericReading {
     private double gridLatitude;
     private double gridLongitude;
 
+    public void updateMeasurement(BigDecimal value, String unit, Instant fetchedAt,
+                                  double gridLatitude, double gridLongitude) {
+        this.value = value;
+        this.unit = unit;
+        this.fetchedAt = fetchedAt;
+        this.gridLatitude = gridLatitude;
+        this.gridLongitude = gridLongitude;
+    }
+
     public AtmosphericReading(AtmosphericRequest request, String variable, BigDecimal value,
                               String unit, String source, Instant observedAt, Instant fetchedAt,
                               double gridLatitude, double gridLongitude) {
         this.request = request;
         this.variable = variable;
-        this.value = value;
-        this.unit = unit;
         this.source = source;
         this.observedAt = observedAt;
-        this.fetchedAt = fetchedAt;
-        this.gridLatitude = gridLatitude;
-        this.gridLongitude = gridLongitude;
+        updateMeasurement(value, unit, fetchedAt, gridLatitude, gridLongitude);
     }
 }
