@@ -31,9 +31,11 @@ import java.util.UUID;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(AtmosphericDataController.class)
+@WebMvcTest(controllers = AtmosphericDataController.class, properties =
+        "ATMOSPHERIC_CORS_ALLOWED_ORIGINS=http://localhost:8081,http://localhost:8082")
 @Import({IncidentAccessClient.class, AtmosphericDataService.class, AtmosphericDataMapper.class})
 class AtmosphericDataControllerTest {
     private static final UUID ID = UUID.randomUUID();
@@ -41,6 +43,28 @@ class AtmosphericDataControllerTest {
     private static HttpServer incidents;
 
     @Autowired MockMvc mvc;
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"http://localhost:8081", "http://localhost:8082"})
+    void allowsExpoPreflightButStillRequiresAuthentication(String origin) throws Exception {
+        mvc.perform(options(URL).header("Origin", origin)
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "Authorization"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                .andExpect(header().string("Access-Control-Allow-Headers", "Authorization"));
+        mvc.perform(get(URL).header("Origin", origin))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Access-Control-Allow-Origin", origin));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"https://other.invalid,GET", "http://localhost:8082,POST"})
+    void rejectsUnapprovedCorsRequests(String origin, String method) throws Exception {
+        mvc.perform(options(URL).header("Origin", origin).header("Access-Control-Request-Method", method))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
     @MockitoBean AtmosphericRequestRepository requests;
     @MockitoBean AtmosphericReadingRepository readings;
 
