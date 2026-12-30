@@ -43,14 +43,21 @@ public class AtmosphericSyncService {
             data.addAll(client.weather(request.getLatitude(), request.getLongitude(), request.getRegisteredAt()));
         } catch (IOException ex) {
             bothResponded = false;
-            log.warn("Open-Meteo weather request failed: {}", ex.getMessage());
+            logFailure("weather", ex);
         }
         try {
             data.addAll(client.air(request.getLatitude(), request.getLongitude(), request.getRegisteredAt()));
         } catch (IOException ex) {
             bothResponded = false;
-            log.warn("Open-Meteo air quality request failed: {}", ex.getMessage());
+            logFailure("air quality", ex);
         }
         writer.store(request.getIncidentId(), data, bothResponded);
+    }
+
+    private void logFailure(String product, IOException failure) {
+        String type = failure.getClass().getSimpleName();
+        String message = failure.getMessage();
+        String reason = message == null || message.isBlank() ? type : type + " - " + message;
+        log.warn("Open-Meteo {} request failed: {}", product, reason);
     }
 }

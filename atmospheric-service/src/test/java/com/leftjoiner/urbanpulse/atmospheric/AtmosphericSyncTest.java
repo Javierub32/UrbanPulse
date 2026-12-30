@@ -11,6 +11,9 @@ import com.leftjoiner.urbanpulse.atmospheric.service.AtmosphericReadingWriter;
 import com.leftjoiner.urbanpulse.atmospheric.service.AtmosphericSyncService;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import tools.jackson.databind.json.JsonMapper;
@@ -133,6 +136,21 @@ class AtmosphericSyncTest {
             assertThat(context).hasSingleBean(AtmosphericScheduler.class);
             verify(sync, timeout(3000).atLeast(2)).syncBatch(7);
         });
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void identifiesFailuresEvenWithoutMessages(CapturedOutput output) throws Exception {
+        var requests = mock(AtmosphericRequestRepository.class);
+        var provider = mock(OpenMeteoClient.class);
+        var id = UUID.randomUUID();
+        when(requests.findWork(eq(3), any(Instant.class), eq(PageRequest.of(0, 5))))
+                .thenReturn(List.of(new AtmosphericRequest(id, 36, -4, HOUR)));
+        when(provider.weather(36, -4, HOUR)).thenThrow(new java.net.ConnectException());
+        when(provider.air(36, -4, HOUR)).thenThrow(new java.net.http.HttpTimeoutException("timed out"));
+        new AtmosphericSyncService(requests, provider, mock(AtmosphericReadingWriter.class)).syncBatch(5);
+        assertThat(output.getAll()).contains("weather request failed: ConnectException",
+                "air quality request failed: HttpTimeoutException").doesNotContain("request failed: null");
     }
 
     @Test
