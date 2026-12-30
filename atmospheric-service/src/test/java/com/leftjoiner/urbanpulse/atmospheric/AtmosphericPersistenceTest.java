@@ -20,10 +20,15 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(properties = "atmospheric.sync.enabled=false")
+@SpringBootTest(properties = {"atmospheric.sync.enabled=false", "ATMOSPHERIC_DB_CONNECTION_TIMEOUT_MS=3000"})
 @EnabledIfEnvironmentVariable(named = "ATMOSPHERIC_DB_TEST", matches = "true")
 @Transactional
 class AtmosphericPersistenceTest {
+    @Test
+    void boundsPoolWait(@Autowired com.zaxxer.hikari.HikariDataSource pool) {
+        assertThat(pool.getConnectionTimeout()).isEqualTo(3000L);
+    }
+
     @Autowired AtmosphericRequestRepository requests;
     @Autowired AtmosphericReadingRepository readings;
     @Autowired EntityManager entityManager;

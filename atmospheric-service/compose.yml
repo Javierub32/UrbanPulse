@@ -6,6 +6,7 @@ services:
         condition: service_healthy
     environment:
       ATMOSPHERIC_DB_HOST: atmospheric-db
+      ATMOSPHERIC_DB_CONNECTION_TIMEOUT_MS: ${ATMOSPHERIC_DB_CONNECTION_TIMEOUT_MS:-3000}
       ATMOSPHERIC_DB_PORT: "5432"
       ATMOSPHERIC_DB_NAME: ${ATMOSPHERIC_DB_NAME:-atmospheric}
       ATMOSPHERIC_DB_USER: ${ATMOSPHERIC_DB_USER:-atmospheric}
