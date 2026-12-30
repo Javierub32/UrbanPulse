@@ -1,29 +1,55 @@
 # Atmospheric Service · Desarrollo local
 
-Ejecuta los comandos de PowerShell desde `atmospheric-service/` en VS Code, con Docker Desktop y JDK 17. El directorio de trabajo importa porque Spring y Compose leen el archivo local `.env`.
+Ejecuta los comandos desde `atmospheric-service/` en VS Code. Para el despliegue completo basta con Docker Desktop en modo Linux y Compose v2 o posterior. Solo necesitas JDK 17 local si ejecutas Maven desde Windows.
 
-## Preparar PostgreSQL
+## Preparar la configuración
 
 Solo en una instalación nueva, copia la plantilla y rellena la contraseña antes de arrancar. Si ya existe `.env`, conserva su contenido.
 
 ```powershell
 if (!(Test-Path .env)) {
     $password = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
-    (Get-Content .env.example -Raw).TrimEnd() + $password | Set-Content .env -Encoding ascii
+    (Get-Content .env.example) -replace '^ATMOSPHERIC_DB_PASSWORD=$', "ATMOSPHERIC_DB_PASSWORD=$password" | Set-Content .env -Encoding ascii
 }
-docker compose up -d --wait
-docker compose ps
 ```
 
 El ejemplo de generación de contraseña usa PowerShell 7.2 o posterior. El puerto local predeterminado es 5433. PostgreSQL inicializa usuario y contraseña al crear el volumen. Editar el archivo después no cambia el usuario ya creado.
 
-## Crear y validar el esquema
+## Arrancar los dos contenedores
+
+Detén primero cualquier API local que esté usando el puerto 8081. El primer arranque descarga las imágenes y las dependencias de Maven.
 
 ```powershell
+docker compose up --build -d --wait
+docker compose ps
+docker compose logs -f atmospheric-api
+```
+
+Compose espera a que PostgreSQL acepte conexiones TCP. Al iniciar la API, Flyway aplica las migraciones y Hibernate valida el esquema. Docker comprueba `GET /api/health`. Este endpoint no verifica la disponibilidad de Incidencias ni de Open-Meteo.
+
+| Servicio | Desde Windows | Desde la red de Compose |
+|---|---|---|
+| atmospheric-api | http://localhost:8081 | http://atmospheric-api:8081 |
+| atmospheric-db | 127.0.0.1:5433 | atmospheric-db:5432 |
+| Incidencias (externa) | http://localhost:8080 | http://host.docker.internal:8080 |
+
+En `.env`, `ATMOSPHERIC_API_PORT` y `ATMOSPHERIC_DB_PORT` cambian únicamente los puertos publicados. La API y la base se publican en la interfaz local. Para probar Expo desde un móvil, configura `ATMOSPHERIC_API_BIND` con la IP de tu equipo en una red de confianza y usa esa IP en la app. Mantén PostgreSQL en la interfaz local.
+
+La API del contenedor usa `DOCKER_INCIDENTS_BASE_URL` para comprobar permisos. El backend principal debe estar accesible desde Docker por ese origen al consultar una incidencia. Las llamadas a Open-Meteo están activadas por defecto si existen solicitudes elegibles. Para desactivarlas configura `ATMOSPHERIC_SYNC_ENABLED=false`. Tras editar `.env`, vuelve a ejecutar `docker compose up -d --wait` para recrear los servicios afectados.
+
+Para retirar los contenedores conservando los datos, usa `docker compose down`. El nombre del volumen está fijado a `atmospheric-service_atmospheric-data`. Al unificar Compose en este equipo, conserva ese nombre, PostgreSQL 17 y las mismas credenciales. Detén el Compose anterior antes de arrancar el conjunto para evitar que dos instancias de PostgreSQL escriban en el mismo volumen. En otro equipo, Flyway crea el esquema y los datos locales requieren una copia de seguridad y restauración si se quieren trasladar.
+
+## Alternativa de desarrollo con Java en VS Code
+
+Si prefieres depurar Java localmente, deja solo PostgreSQL en Docker.
+
+```powershell
+docker compose stop atmospheric-api
+docker compose up -d --wait atmospheric-db
 .\mvnw.cmd spring-boot:run
 ```
 
-Flyway ejecuta las migraciones nuevas de `src/main/resources/db/migration` al arrancar. Hibernate valida que las entidades coincidan con el esquema. Añade V2 para futuros cambios y conserva V1 una vez aplicada.
+La ejecución local lee `.env` desde el directorio de trabajo y usa `INCIDENTS_BASE_URL`. Para cambios de esquema añade una nueva migración en `src/main/resources/db/migration` y conserva las versiones aplicadas.
 
 En otra terminal del mismo directorio:
 
@@ -33,6 +59,25 @@ docker compose exec -T atmospheric-db psql -U atmospheric -d atmospheric -c "SEL
 ```
 
 Los comandos usan el usuario y la base de la plantilla. En una instalación nueva, la tabla de solicitudes está vacía. Las coordenadas de la solicitud indican el lugar del aviso. Las de la lectura corresponden a la celda de Open-Meteo. Los instantes se guardan con zona horaria. El endpoint de salud solo confirma que responde HTTP.
+
+## Conexiones y acceso desde Expo web
+
+HikariCP espera hasta 3000 ms para obtener una conexión de PostgreSQL. Puedes ajustar
+`ATMOSPHERIC_DB_CONNECTION_TIMEOUT_MS` en `.env` a un valor superior a los 1000 ms
+de validación. La comprobación de permisos en Incidencias tiene su propio timeout.
+La duración total de la petición puede superar la espera del grupo de conexiones.
+
+`ATMOSPHERIC_CORS_ALLOWED_ORIGINS` admite orígenes exactos separados por comas,
+sin comodines. Por defecto permite `http://localhost:8081,http://localhost:8082`.
+Usa solo los orígenes de confianza del despliegue. Un valor vacío desactiva el
+acceso entre orígenes. Spring responde a la comprobación previa OPTIONS para GET
+en `/api/atmospheric-data/incidents/{incidentId}`. El GET sigue exigiendo token.
+
+Si la API atmosférica ocupa 8081 y Expo web usa 8082, añade el origen de Expo
+también a `URBANPULSE_CORS_ALLOWED_ORIGINS` del backend principal para la primera
+petición. Otra opción es publicar la API atmosférica en otro puerto mediante
+`ATMOSPHERIC_API_PORT` y mantener Expo en 8081. Tras cambiar variables de Docker
+ejecuta `docker compose up -d --wait`.
 
 ## Consulta por incidencia
 
@@ -129,6 +174,8 @@ conserva su propia marca `observedAt`, unidad, celda, momento de consulta y fuen
   suma un intento incompleto. Tras tres, se conserva PARTIAL si hay alguna lectura
   o se marca UNAVAILABLE si no hay ninguna. En ambos casos se dejan de hacer llamadas.
 - Los fallos HTTP, de conexión o de análisis del JSON no consumen esos tres intentos.
+  Los avisos identifican el producto y el tipo de error, por ejemplo
+  `Open-Meteo air quality request failed: ConnectException`.
   Se conservan las lecturas válidas y se vuelve a intentar en ciclos posteriores.
   Un error HTTP persistente requerirá revisar la configuración o cobertura.
 - Una corrección de la misma variable, fuente, incidencia y hora actualiza la fila.
@@ -138,7 +185,7 @@ Fuentes y atribución: [Open-Meteo Weather API](https://open-meteo.com/en/docs)
 y [Open-Meteo Air Quality API / CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api).
 Antes de aumentar la frecuencia o el lote, revisa los [límites del proveedor](https://open-meteo.com/en/terms).
 
-## Pruebas y parada
+## Pruebas de Maven y parada local
 
 ```powershell
 $env:ATMOSPHERIC_DB_TEST = 'true'

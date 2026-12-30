@@ -17,7 +17,7 @@ El equipo ha elegido Open-Meteo para precipitación y calidad del aire. La [comp
 - [x] **3. Persistencia.** Añadir PostgreSQL, JPA y Flyway. Crear migraciones para solicitudes y lecturas. Probar carga local de un UUID conocido y persistencia tras reiniciar.
 - [x] **4. API de lectura.** [Contrato HTTP y autorización](../atmospheric-service/README.md#consulta-por-incidencia). Consulta local por UUID con comprobación previa de permisos en Incidencias. Pruebas automatizadas con Incidencias simulada. Validación manual pendiente.
 - [x] **5. Open-Meteo y ejecución periódica.** Adaptar el cliente de #43. Solicitar precipitación en mm y PM2.5, PM10 y NO₂ en µg/m³. Guardar fuente, hora, unidad y coordenadas. Configurar intervalo y tiempos máximos. Repetir dos ciclos y comprobar unicidad por incidencia, fuente, variable y hora.
-- [ ] **6. Docker.** Completar Dockerfile, compose.yml y .env.example. Verificar arranque limpio de API y PostgreSQL con volumen propio.
+- [x] **6. Docker.** [Arranque con Docker Compose](../atmospheric-service/README.md#arrancar-los-dos-contenedores). La API en Docker y la ejecución desde VS Code usan el mismo PostgreSQL atmosférico y el volumen `atmospheric-service_atmospheric-data`.
 - [ ] **7. Composición en desarrollo.** Configurar la URL de la API en Expo. Verificar ambas llamadas con el mismo UUID. Mantener el flujo actual en producción hasta disponer de eventos reales. Comprobar la pantalla con la API atmosférica apagada.
 - [ ] **8. Pruebas y DEMO.** Consolidar pruebas unitarias, de integración y manuales. Documentar ejecución, datos de prueba, casos parciales, fallos y atribución a Open-Meteo y CAMS ENSEMBLE.
 
