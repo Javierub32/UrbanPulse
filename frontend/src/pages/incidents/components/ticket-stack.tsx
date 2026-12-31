@@ -8,6 +8,7 @@ import { IncidentTicketContent, TICKET_STACK_BORDER_WIDTH, TICKET_TITLE_AREA_HEI
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
 import { IncidentAttachments, useIncidentAttachments } from '@/pages/incident-detail/components/incident-attachments';
+import { useAtmosphere } from '@/pages/incident-detail/hooks/use-atmosphere';
 import { getIncidentDetail } from '@/pages/incident-detail/services/incident-detail-service';
 import { TicketBackground, TICKET_EDGE_HEIGHT } from '@/pages/report/components/ticket-paper';
 import { ApiError } from '@/services/api-client';
@@ -117,7 +118,8 @@ export function useTicketDetail(id?: string) {
   }, [id, attempt]);
 
   const state: DetailState = result && result.id === id && result.attempt === attempt ? result.state : { status: 'loading' };
-  return { state, retry: () => setAttempt(value => value + 1) };
+  const weather = useAtmosphere(state.status === 'success' ? state.data : undefined);
+  return { state, weather, retry: () => setAttempt(value => value + 1) };
 }
 
 export function TicketDetail({ incident, detail, cover, allowRetry = true, footerSpace = 0 }: { incident: TicketSummary; detail: ReturnType<typeof useTicketDetail>; cover?: ImageSource; allowRetry?: boolean; footerSpace?: number }) {
@@ -128,7 +130,7 @@ export function TicketDetail({ incident, detail, cover, allowRetry = true, foote
   return <View style={paperSize.width === 0 ? { backgroundColor: theme.ticketPaper } : undefined} onLayout={event => { const { width, height } = event.nativeEvent.layout; setPaperSize(current => current.width === width && current.height === height ? current : { width, height }); }}>
     {paperSize.width > 0 && <TicketBackground width={paperSize.width} height={paperSize.height} color={theme.ticketPaper} ink={theme.ticketInk} />}
     <View pointerEvents="none" style={[styles.paperTopShadow, { backgroundColor: theme.ticketPaper }]} />
-    {state.status === 'success' ? <IncidentTicketContent incident={state.data} cover={cover} /> : <>
+    {state.status === 'success' ? <IncidentTicketContent incident={state.data} weather={detail.weather} allowRetry={allowRetry} cover={cover} /> : <>
       <TicketHeader title={incident.title} status={incident.status} />
       {state.status === 'loading' ? <View style={styles.detailState}><ActivityIndicator color={theme.ticketMuted} /><Text style={[styles.stateText, { color: theme.ticketMuted }]}>Cargando incidencia…</Text></View> : <View style={styles.detailState}><Text accessibilityRole="alert" style={[styles.stateText, { color: theme.ticketInk }]}>{state.message}</Text>{state.retry && (allowRetry ? <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}><Text style={[styles.retryText, { color: theme.ticketInk }]}>Reintentar</Text></Pressable> : <Text style={[styles.stateText, { color: theme.ticketMuted }]}>Abre el aviso para reintentar.</Text>)}</View>}
     </>}

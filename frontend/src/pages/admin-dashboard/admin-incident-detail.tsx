@@ -9,6 +9,7 @@ import { GlassSurface } from '@/components/glass-surface';
 import { TicketPhoto } from '@/components/incident-ticket';
 import { useAuth } from '@/context/AuthContext';
 import { IncidentAttachments, useIncidentAttachments } from '@/pages/incident-detail/components/incident-attachments';
+import { useAtmosphere } from '@/pages/incident-detail/hooks/use-atmosphere';
 import { reviewHistoryLabel } from '@/pages/incident-detail/review-history';
 import { TicketDetail } from '@/pages/incidents/components/ticket-stack';
 import { parseDate } from '@/pages/incidents/incident-filters';
@@ -622,6 +623,7 @@ function Timeline({ incident }: { incident: IncidentDetail }) {
 
 const PinnedTicket = memo(function PinnedTicket({ incident, retry, cover }: { incident: IncidentDetail; retry: () => void; cover?: ImageSource }) {
   const reduceMotion = useReducedMotion();
+  const weather = useAtmosphere(incident);
   const progress = useSharedValue(reduceMotion ? 3 : 0);
 
   useFocusEffect(useCallback(() => {
@@ -659,7 +661,7 @@ const PinnedTicket = memo(function PinnedTicket({ incident, retry, cover }: { in
   return (
     <View style={styles.pinnedTicket}>
       <Animated.View style={ticketEntrance}>
-        <TicketDetail incident={incident} detail={{ state: { status: 'success', data: incident }, retry }} cover={cover} />
+        <TicketDetail incident={incident} detail={{ state: { status: 'success', data: incident }, weather, retry }} cover={cover} />
       </Animated.View>
       <View pointerEvents="none" aria-hidden style={styles.pin}>
         <Animated.View style={[styles.pinShadow, shadowEntrance]} />

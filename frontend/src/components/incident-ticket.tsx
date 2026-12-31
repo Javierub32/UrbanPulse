@@ -5,6 +5,7 @@ import { Linking, Platform, Pressable, StyleSheet, Text, View, type StyleProp, t
 
 import { useTheme } from '@/hooks/use-theme';
 import { Fonts } from '@/constants/theme';
+import type { useAtmosphere } from '@/pages/incident-detail/hooks/use-atmosphere';
 import { reviewHistoryLabel } from '@/pages/incident-detail/review-history';
 import { parseDate, statusLabel, ticketStatusTone } from '@/pages/incidents/incident-filters';
 import LocationMap from '@/pages/report/components/location-map';
@@ -66,10 +67,10 @@ function TicketField({ label, value }: { label: string; value: string }) {
   return <View style={styles.field}><Text style={[styles.fieldLabel, { color: theme.ticketMuted }]}>{label}</Text><View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.fieldLeader, { borderColor: '#858585' }]} /><Text selectable style={[styles.fieldValue, { color: theme.ticketInk }]}>{value}</Text></View>;
 }
 
-export function IncidentTicketContent({ incident, draft = false, cover, onChangeLocation }: { incident: TicketIncident; draft?: boolean; cover?: ImageSource; onChangeLocation?: () => void }) {
+export function IncidentTicketContent({ incident, weather, allowRetry = true, draft = false, cover, onChangeLocation }: { incident: TicketIncident; weather?: ReturnType<typeof useAtmosphere>; allowRetry?: boolean; draft?: boolean; cover?: ImageSource; onChangeLocation?: () => void }) {
   const theme = useTheme();
   const date = parseDate(incident.registeredAt);
-  const readings = incident.atmosphericData ?? [];
+  const readings = weather?.readings ?? incident.atmosphericData ?? [];
   const history = incident.history ?? [];
   const coordinate = incident.latitude != null && incident.longitude != null ? { latitude: incident.latitude, longitude: incident.longitude } : null;
   const category = categories.find(item => item.value === incident.category)?.label ?? incident.category ?? 'No disponible';
@@ -83,7 +84,11 @@ export function IncidentTicketContent({ incident, draft = false, cover, onChange
         <View style={styles.weather}>
           <SymbolView name={{ ios: 'cloud.sun', android: 'cloud', web: 'cloud' }} size={20} tintColor={theme.ticketMuted} />
           <Text style={[styles.label, { color: theme.ticketMuted }]}>DATOS{ '\n' }ATMOSFÉRICOS</Text>
-          {readings.length === 0 ? <Text style={[styles.weatherEmpty, { color: theme.ticketMuted }]}>Sin datos disponibles</Text> : readings.map((reading, index) => <View key={`${reading.key}-${reading.source}-${index}`} style={styles.reading}>
+          {(weather?.message || !readings.length) && <Text accessibilityLiveRegion="polite" style={[styles.weatherEmpty, { color: theme.ticketMuted }]}>{draft ? 'Pendiente de envío' : weather?.message ?? 'Sin datos disponibles'}</Text>}
+          {weather?.retry && allowRetry && <Pressable accessibilityRole="button" accessibilityLabel="Reintentar datos atmosféricos" onPress={weather.retry} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, minHeight: 44, justifyContent: "center" })}>
+            <Text style={[styles.readingValue, { color: theme.ticketInk }]}>Reintentar</Text>
+          </Pressable>}
+          {readings.map((reading, index) => <View key={`${reading.key}-${reading.source}-${index}`} style={styles.reading}>
             <Text style={[styles.readingLabel, { color: theme.ticketMuted }]}>{atmosphericLabels[reading.key] ?? reading.key}</Text>
             <Text selectable style={[styles.readingValue, { color: theme.ticketInk }]}>{reading.value}{reading.unit ? ` ${reading.unit}` : ''}</Text>
           </View>)}
