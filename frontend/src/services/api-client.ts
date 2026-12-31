@@ -1,6 +1,9 @@
 const apiUrl = (
   process.env.EXPO_PUBLIC_API_URL || "http://localhost:8080"
 ).replace(/\/$/, "");
+const atmosphericUrl = process.env.EXPO_PUBLIC_ATMOSPHERIC_API_URL?.trim().replace(/\/+$/, "");
+export const atmosphericEnabled = typeof __DEV__ !== "undefined" && __DEV__ && !!atmosphericUrl;
+
 let accessToken: string | null = null;
 let onUnauthorized: (() => void) | undefined;
 let sessionVersion = 0;
@@ -39,7 +42,10 @@ export async function apiRequest<T>(
   options: RequestInit = {},
   authenticated = true,
   responseType: "json" | "blob" = "json",
+  service: "main" | "atmospheric" = "main",
 ): Promise<T> {
+  const atmospheric = service === "atmospheric";
+  if (atmospheric && !atmosphericEnabled) throw new ApiError(0, "API atmosférica desactivada.");
   const token = authenticated ? accessToken : null;
   const requestVersion = sessionVersion;
   const controller = new AbortController();
@@ -49,7 +55,7 @@ export async function apiRequest<T>(
   else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
   if (token) pending.add(controller);
   const isMultipart = options.body instanceof FormData;
-  const timeout = setTimeout(() => controller.abort(), isMultipart ? 60000 : 15000);
+  const timeout = setTimeout(() => controller.abort(), atmospheric ? 6000 : isMultipart ? 60000 : 15000);
   const headers = new Headers(options.headers);
   headers.delete("Authorization");
   headers.set("Accept", responseType === "blob" ? "*/*" : "application/json");
@@ -57,7 +63,7 @@ export async function apiRequest<T>(
   else if (options.body) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   try {
-    const response = await fetch(apiUrlForPath(path), {
+    const response = await fetch(atmospheric ? atmosphericUrl + path : apiUrlForPath(path), {
       ...options,
       headers,
       signal: controller.signal,
@@ -69,7 +75,7 @@ export async function apiRequest<T>(
     if (token && requestVersion !== sessionVersion)
       throw new ApiError(0, "La sesión ha cambiado. Vuelve a intentarlo.");
     if (!response.ok) {
-      if (response.status === 401 && token && token === accessToken)
+      if (!atmospheric && response.status === 401 && token && token === accessToken)
         onUnauthorized?.();
       const fields: Record<string, string> = {};
       if (Array.isArray(body?.errors)) {
