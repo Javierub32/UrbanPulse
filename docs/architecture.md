@@ -54,6 +54,6 @@ El modelo C4, definido en [`docs/workspace.dsl`](workspace.dsl), describe una vi
 
 Ese modelo sirve como referencia para el desarrollo. Algunas de esas capacidades todavía no tienen una implementación completa en el repositorio.
 
-El backend se plantea como un monolito organizado por dominios. El código actual está separado principalmente por capas técnicas. La posible evolución hacia microservicios sigue siendo una propuesta pendiente de concretar.
+La API principal sigue organizada por capas. En desarrollo, Expo puede consultar también el [servicio atmosférico](../atmospheric-service/README.md), que mantiene su propio PostgreSQL. La [ADR 0010](adr/0010-servicio-atmosferico.md) recoge el alcance y las limitaciones de esta separación.
 
 Los motivos y consecuencias de estas decisiones están recogidos en los ADR de [`docs/adr/`](adr/).
