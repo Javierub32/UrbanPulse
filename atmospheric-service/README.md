@@ -1,198 +1,78 @@
-# Atmospheric Service · Desarrollo local
+# Servicio atmosférico de UrbanPulse
 
-Ejecuta los comandos desde `atmospheric-service/` en VS Code. Para el despliegue completo basta con Docker Desktop en modo Linux y Compose v2 o posterior. Solo necesitas JDK 17 local si ejecutas Maven desde Windows.
+Consulta la precipitación, PM2.5, PM10 y NO₂ de una incidencia por su UUID. El servicio obtiene las lecturas de Open-Meteo en segundo plano y las guarda en su propio PostgreSQL.
 
-## Preparar la configuración
+**Sin RabbitMQ, las incidencias nuevas aún no generan solicitudes atmosféricas automáticamente.** Para probar el flujo completo, sigue el apartado [Preparar una solicitud](#preparar-una-solicitud).
 
-Solo en una instalación nueva, copia la plantilla y rellena la contraseña antes de arrancar. Si ya existe `.env`, conserva su contenido.
+## Arranque con Docker
 
-```powershell
-if (!(Test-Path .env)) {
-    $password = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
-    (Get-Content .env.example) -replace '^ATMOSPHERIC_DB_PASSWORD=$', "ATMOSPHERIC_DB_PASSWORD=$password" | Set-Content .env -Encoding ascii
-}
-```
+Usa Docker Desktop y ejecuta los comandos desde `atmospheric-service/`. Esta guía reserva el puerto 8081 para Expo y publica la API atmosférica en el **8082**.
 
-El ejemplo de generación de contraseña usa PowerShell 7.2 o posterior. El puerto local predeterminado es 5433. PostgreSQL inicializa usuario y contraseña al crear el volumen. Editar el archivo después no cambia el usuario ya creado.
-
-## Arrancar los dos contenedores
-
-Detén primero cualquier API local que esté usando el puerto 8081. El primer arranque descarga las imágenes y las dependencias de Maven.
+1. Si no tienes `.env`, copia la [plantilla](.env.example) con `Copy-Item .env.example .env` y rellena `ATMOSPHERIC_DB_PASSWORD`. Si ya existe, conserva la contraseña.
+2. En `.env`, cambia `ATMOSPHERIC_API_PORT=8081` por `ATMOSPHERIC_API_PORT=8082`.
+3. Arranca la API y PostgreSQL y comprueba que responden.
 
 ```powershell
-docker compose up --build -d --wait
+docker compose up -d --build --wait
 docker compose ps
-docker compose logs -f atmospheric-api
+curl.exe http://localhost:8082/api/health
 ```
 
-Compose espera a que PostgreSQL acepte conexiones TCP. Al iniciar la API, Flyway aplica las migraciones y Hibernate valida el esquema. Docker comprueba `GET /api/health`. Este endpoint no verifica la disponibilidad de Incidencias ni de Open-Meteo.
+Ambos contenedores deben aparecer como `healthy` y la API debe devolver `{"status":"UP"}`. PostgreSQL queda disponible en `localhost:5433`. Para detener ambos servicios y conservar los datos, usa `docker compose stop`.
 
-| Servicio | Desde Windows | Desde la red de Compose |
-|---|---|---|
-| atmospheric-api | http://localhost:8081 | http://atmospheric-api:8081 |
-| atmospheric-db | 127.0.0.1:5433 | atmospheric-db:5432 |
-| Incidencias (externa) | http://localhost:8080 | http://host.docker.internal:8080 |
+## Conectar con Expo
 
-En `.env`, `ATMOSPHERIC_API_PORT` y `ATMOSPHERIC_DB_PORT` cambian únicamente los puertos publicados. La API y la base se publican en la interfaz local. Para probar Expo desde un móvil, configura `ATMOSPHERIC_API_BIND` con la IP de tu equipo en una red de confianza y usa esa IP en la app. Mantén PostgreSQL en la interfaz local.
+Arranca la [API de incidencias](../README.md) en el puerto 8080. En `frontend/.env.local` añade esta línea y ejecuta `npx expo start --web --port 8081` desde `frontend/`.
 
-La API del contenedor usa `DOCKER_INCIDENTS_BASE_URL` para comprobar permisos. El backend principal debe estar accesible desde Docker por ese origen al consultar una incidencia. Las llamadas a Open-Meteo están activadas por defecto si existen solicitudes elegibles. Para desactivarlas configura `ATMOSPHERIC_SYNC_ENABLED=false`. Tras editar `.env`, vuelve a ejecutar `docker compose up -d --wait` para recrear los servicios afectados.
-
-Para retirar los contenedores conservando los datos, usa `docker compose down`. El nombre del volumen está fijado a `atmospheric-service_atmospheric-data`. Al unificar Compose en este equipo, conserva ese nombre, PostgreSQL 17 y las mismas credenciales. Detén el Compose anterior antes de arrancar el conjunto para evitar que dos instancias de PostgreSQL escriban en el mismo volumen. En otro equipo, Flyway crea el esquema y los datos locales requieren una copia de seguridad y restauración si se quieren trasladar.
-
-## Alternativa de desarrollo con Java en VS Code
-
-Si prefieres depurar Java localmente, deja solo PostgreSQL en Docker.
-
-```powershell
-docker compose stop atmospheric-api
-docker compose up -d --wait atmospheric-db
-.\mvnw.cmd spring-boot:run
+```dotenv
+EXPO_PUBLIC_ATMOSPHERIC_API_URL=http://localhost:8082
 ```
 
-La ejecución local lee `.env` desde el directorio de trabajo y usa `INCIDENTS_BASE_URL`. Para cambios de esquema añade una nueva migración en `src/main/resources/db/migration` y conserva las versiones aplicadas.
-
-En otra terminal del mismo directorio:
-
-```powershell
-curl.exe http://localhost:8081/api/health
-docker compose exec -T atmospheric-db psql -U atmospheric -d atmospheric -c "SELECT * FROM atmospheric_request;"
-```
-
-Los comandos usan el usuario y la base de la plantilla. En una instalación nueva, la tabla de solicitudes está vacía. Las coordenadas de la solicitud indican el lugar del aviso. Las de la lectura corresponden a la celda de Open-Meteo. Los instantes se guardan con zona horaria. El endpoint de salud solo confirma que responde HTTP.
-
-## Conexiones y acceso desde Expo web
-
-HikariCP espera hasta 3000 ms para obtener una conexión de PostgreSQL. Puedes ajustar
-`ATMOSPHERIC_DB_CONNECTION_TIMEOUT_MS` en `.env` a un valor superior a los 1000 ms
-de validación. La comprobación de permisos en Incidencias tiene su propio timeout.
-La duración total de la petición puede superar la espera del grupo de conexiones.
-
-`ATMOSPHERIC_CORS_ALLOWED_ORIGINS` admite orígenes exactos separados por comas,
-sin comodines. Por defecto permite `http://localhost:8081,http://localhost:8082`.
-Usa solo los orígenes de confianza del despliegue. Un valor vacío desactiva el
-acceso entre orígenes. Spring responde a la comprobación previa OPTIONS para GET
-en `/api/atmospheric-data/incidents/{incidentId}`. El GET sigue exigiendo token.
-
-Si la API atmosférica ocupa 8081 y Expo web usa 8082, añade el origen de Expo
-también a `URBANPULSE_CORS_ALLOWED_ORIGINS` del backend principal para la primera
-petición. Otra opción es publicar la API atmosférica en otro puerto mediante
-`ATMOSPHERIC_API_PORT` y mantener Expo en 8081. Tras cambiar variables de Docker
-ejecuta `docker compose up -d --wait`.
+En desarrollo, Expo carga primero la incidencia y después sus lecturas. Si la segunda petición falla o supera los seis segundos, la incidencia sigue visible y puedes reintentar. En producción o sin esta variable, Expo usa los datos incluidos en la incidencia.
 
 ## Consulta por incidencia
 
-`GET /api/atmospheric-data/incidents/{incidentId}` recibe un UUID y la cabecera
-`Authorization: Bearer <token>` del inicio de sesión de UrbanPulse. No necesita cuerpo.
-En Postman selecciona GET, usa la URL de abajo y configura Authorization → Bearer Token.
-Sustituye el UUID por uno accesible para tu usuario. El siguiente ejemplo es ilustrativo.
-
 ```http
-GET http://localhost:8081/api/atmospheric-data/incidents/550e8400-e29b-41d4-a716-446655440000
+GET http://localhost:8082/api/atmospheric-data/incidents/{incidentId}
+Authorization: Bearer <token de UrbanPulse>
 ```
 
-```json
-{
-  "incidentId": "550e8400-e29b-41d4-a716-446655440000",
-  "status": "PARTIAL",
-  "atmosphericData": [
-    {"key":"precipitation","value":"0.0","unit":"mm","source":"Open-Meteo","observedAt":"2026-12-15T14:00:00Z"}
-  ]
-}
-```
+Sustituye `{incidentId}` por el UUID del aviso. El servicio comprueba los permisos con Incidencias y lee su propia base. El GET no inicia una descarga de Open-Meteo.
 
-El estado procede de la solicitud local. `PENDING` indica que espera procesamiento,
-`PARTIAL` incluye las lecturas disponibles, `COMPLETE` indica que se completó el
-procesamiento y `UNAVAILABLE` indica ausencia de datos válidos. Sin lecturas se
-devuelve `[]`. El valor es texto para mantener el contrato de Expo. Cero es un dato válido.
+Una respuesta `200` incluye `incidentId`, `status` y `atmosphericData`. Cada lectura contiene `key`, `value` (texto), `unit`, `source` y `observedAt` (UTC).
 
-| HTTP | Interpretación |
+| Estado | Significado |
 |---|---|
-| 200 | Solicitud encontrada, incluso si sigue pendiente |
-| 400 | UUID mal formado |
-| 401 | Falta el token o Incidencias lo rechaza |
-| 403 | El rol carece de permiso |
-| 404 | Incidencia inexistente, inaccesible o sin solicitud local |
-| 503 | No se pudo comprobar el acceso o consultar la base local |
+| `PENDING` | Solicitud registrada, pendiente de procesamiento |
+| `PARTIAL` | Hay algunas lecturas |
+| `COMPLETE` | Están disponibles las cuatro variables |
+| `UNAVAILABLE` | Se agotaron los intentos sin lecturas válidas |
 
-Los errores previstos usan `application/problem+json`. Una base recién creada sin
-solicitudes devuelve 404 para un UUID autorizado. Para obtener 200 en desarrollo,
-prepara manualmente una solicitud local con el mismo UUID que la incidencia.
+**Errores HTTP** · `400` UUID inválido · `401` token ausente o inválido · `403` rol sin permiso · `404` aviso inaccesible, inexistente o sin solicitud local · `503` fallo al comprobar permisos o consultar PostgreSQL.
 
-### Comprobación de acceso
+## Preparar una solicitud
 
-Antes de consultar PostgreSQL, el servicio reenvía el token a
-`GET /api/incidents/{incidentId}` y exige un 200. La API de incidencias comprueba
-propiedad, asignación y rol. Se descarta el cuerpo. El cliente no sigue redirecciones.
-Esto añade una llamada al detalle por consulta. Si en la integración grupal se
-acuerda una comprobación más ligera, se puede sustituir `IncidentAccessClient`.
+En desarrollo, copia el UUID, las coordenadas y `registeredAt` de la respuesta de Incidencias. Abre PostgreSQL con `docker compose exec atmospheric-db psql -U atmospheric -d atmospheric` y sustituye los marcadores por los valores del aviso. Usa la fecha en UTC con sufijo `Z`.
 
-Configura `INCIDENTS_BASE_URL` con el origen de confianza de la API de incidencias
-(por defecto `http://localhost:8080`, sin ruta). Usa HTTPS fuera del desarrollo local.
-`INCIDENTS_TIMEOUT` limita la espera (por defecto `2s`). El endpoint de salud
-permanece independiente. No se contacta con Open-Meteo durante la lectura.
+```sql
+INSERT INTO atmospheric_request (incident_id, latitude, longitude, registered_at)
+VALUES ('<UUID>', <latitud>, <longitud>, '<fecha UTC>')
+ON CONFLICT (incident_id) DO NOTHING;
+```
 
-## Actualización automática con Open-Meteo
+Sal con `\q`. El servicio procesa hasta 25 solicitudes al arrancar y cada 30 minutos. Para adelantar el siguiente ciclo, ejecuta `docker compose restart atmospheric-api`. Puedes ajustar el intervalo y el lote en `.env` con `ATMOSPHERIC_SYNC_DELAY` y `ATMOSPHERIC_SYNC_BATCH_SIZE`.
 
-Al arrancar, Spring busca hasta 25 solicitudes pendientes o parciales y vuelve a
-ejecutar la tarea 30 minutos después de terminar cada ciclo. Las solicitudes sin
-intentos tienen prioridad y después se procesan las menos recientes. Sin solicitudes
-no hay llamadas externas. La creación automática de solicitudes queda pendiente
-de RabbitMQ. El GET de consulta nunca dispara descargas.
+Se usa la hora UTC más cercana. A las 15:30 se eligen las 16:00 y se espera hasta esa hora. La precipitación corresponde a los 60 minutos anteriores. Los fallos de conexión conservan las lecturas y no consumen los tres intentos previstos para respuestas incompletas.
 
-| Variable en .env | Valor inicial | Uso |
-|---|---|---|
-| ATMOSPHERIC_SYNC_ENABLED | true | Desactivar con false para trabajar sin tráfico externo |
-| ATMOSPHERIC_SYNC_DELAY | 30m | Espera entre ciclos, por ejemplo 1m en desarrollo |
-| ATMOSPHERIC_SYNC_BATCH_SIZE | 25 | Máximo de solicitudes por ciclo |
-| OPEN_METEO_CONNECT_TIMEOUT | 2s | Tiempo máximo para conectar |
-| OPEN_METEO_REQUEST_TIMEOUT | 4s | Tiempo máximo configurado por petición |
-| OPEN_METEO_WEATHER_URL | https://api.open-meteo.com/v1/forecast | Precipitación |
-| OPEN_METEO_AIR_URL | https://air-quality-api.open-meteo.com/v1/air-quality | PM2.5, PM10 y NO₂ |
+Fuentes · [Open-Meteo Weather](https://open-meteo.com/en/docs) y [Open-Meteo Air Quality / CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api).
 
-Reinicia la aplicación después de modificar la configuración. Solo se envían las
-coordenadas y los parámetros de consulta, sin UUID ni credenciales de UrbanPulse.
-Las cuatro variables usan la hora UTC más cercana a `registeredAt`. A los
-30 minutos exactos se elige la hora siguiente. La precipitación en mm es el
-acumulado de los 60 minutos anteriores a esa marca. Por ejemplo, a las 15:10
-se muestra la lluvia de 14:00 a 15:00. A las 15:30 se muestra la de 15:00 a
-16:00, que puede incluir lluvia posterior al aviso.
+## Pruebas y desarrollo local
 
-| Registro UTC | Precipitación | Aire |
-|---|---|---|
-| 15:00 | 15:00 | 15:00 |
-| 15:10 | 15:00 | 15:00 |
-| 15:30 | 16:00 | 16:00 |
-| 15:59 | 16:00 | 16:00 |
-| 23:59 | 00:00 del día siguiente | 00:00 del día siguiente |
-
-El primer ciclo elegible es el que comienza una vez registrada la incidencia
-y alcanzada la hora elegida. Mientras tanto la solicitud no consume intentos. Cada lectura
-conserva su propia marca `observedAt`, unidad, celda, momento de consulta y fuente.
-
-- Cuatro variables guardadas dejan la solicitud en COMPLETE y fuera del lote.
-- Cada ciclo con ambas respuestas procesables y menos de cuatro variables acumuladas
-  suma un intento incompleto. Tras tres, se conserva PARTIAL si hay alguna lectura
-  o se marca UNAVAILABLE si no hay ninguna. En ambos casos se dejan de hacer llamadas.
-- Los fallos HTTP, de conexión o de análisis del JSON no consumen esos tres intentos.
-  Los avisos identifican el producto y el tipo de error, por ejemplo
-  `Open-Meteo air quality request failed: ConnectException`.
-  Se conservan las lecturas válidas y se vuelve a intentar en ciclos posteriores.
-  Un error HTTP persistente requerirá revisar la configuración o cobertura.
-- Una corrección de la misma variable, fuente, incidencia y hora actualiza la fila.
-  Una ausencia posterior nunca borra la lectura ya guardada.
-
-Fuentes y atribución: [Open-Meteo Weather API](https://open-meteo.com/en/docs)
-y [Open-Meteo Air Quality API / CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api).
-Antes de aumentar la frecuencia o el lote, revisa los [límites del proveedor](https://open-meteo.com/en/terms).
-
-## Pruebas de Maven y parada local
+Con JDK 17 y PostgreSQL de desarrollo en marcha, ejecuta las pruebas desde PowerShell. La variable activa las pruebas de persistencia, que revierten sus cambios al terminar.
 
 ```powershell
 $env:ATMOSPHERIC_DB_TEST = 'true'
-.\mvnw.cmd clean verify
-Remove-Item Env:ATMOSPHERIC_DB_TEST
+try { .\mvnw.cmd verify } finally { Remove-Item Env:ATMOSPHERIC_DB_TEST }
 ```
 
-Activa las pruebas de PostgreSQL solo contra la base local de desarrollo. Flyway aplica las migraciones pendientes y las transacciones de prueba revierten las filas temporales. Sin la variable se omiten las pruebas de persistencia. Las pruebas de sincronización usan un servidor HTTP local simulado y el planificador automático está desactivado durante las pruebas de base de datos.
-
-Detén la API con Ctrl+C. Usa `docker compose stop` para parar PostgreSQL y `docker compose up -d --wait` para recuperarlo. El volumen conserva las filas. Evita `down -v` si quieres mantener los datos.
+Para depurar en VS Code, detén solo la API con `docker compose stop atmospheric-api` y ejecuta `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--server.port=8082"`. Así mantienes la URL configurada en Expo y la misma base de datos.
