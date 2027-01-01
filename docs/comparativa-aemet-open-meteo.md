@@ -2,7 +2,7 @@
 
 **Informe de decisión · Málaga · Tarea 1**
 
-**Decisión del equipo.** Usar únicamente Open-Meteo para las cuatro variables. El [plan de la issue #64](atmospheric-microservice.md) recoge el alcance vigente. La evaluación de AEMET que sigue se conserva como antecedente.
+**Decisión del equipo.** Usar únicamente Open-Meteo para las cuatro variables. La [issue #64](https://github.com/Javierub32/UrbanPulse/issues/64) recoge el alcance vigente. La evaluación de AEMET que sigue se conserva como antecedente.
 
 **Recomendación inicial descartada.** Probar AEMET como fuente principal de precipitación y mantener Open-Meteo con CAMS para PM2.5, PM10 y NO₂. Así se respeta la preferencia del profesor y se conservan las cuatro variables de la [integración actual](atmospheric-data.md). Si se exige un solo proveedor con esas cuatro variables, elegir Open-Meteo. Si se exige exclusivamente AEMET, acordar primero el alcance de la calidad del aire.
 
@@ -52,7 +52,7 @@ La opción mixta reparte responsabilidades. Inicialmente no hace falta consultar
 3. Elegir tres ubicaciones representativas de Málaga y una hora reciente común. Registrar estación, distancia, hora, unidad, acumulación y ausencias. Comparar con las celdas que devuelve Open-Meteo para esas coordenadas. Una diferencia de valor por sí sola no determina qué producto es más exacto.
 4. Probar una incidencia con más de 12 horas de retraso y otra sin estación válida. Acordar con el grupo distancia y antigüedad máximas. Una lectura ausente nunca se convierte en cero.
 5. Si la cobertura es suficiente, programar la descarga de AEMET cada 30 minutos como intervalo inicial. Son 48 ciclos diarios y unas 96 peticiones para un producto conjunto de dos pasos, sin contar metadatos ni reintentos. Guardar una sola lectura por fuente, estación, variable y hora.
-6. Recibir incidencias por RabbitMQ y confirmar tras guardarlas en PostgreSQL. Asociar las lecturas en local. Usar un circuito de protección independiente para cada proveedor para que el fallo de uno permita seguir obteniendo el resto. Ver el [diseño del microservicio](atmospheric-microservice.md).
+6. Recibir incidencias por RabbitMQ y confirmar tras guardarlas en PostgreSQL. Asociar las lecturas en local. Usar un circuito de protección independiente para cada proveedor para que el fallo de uno permita seguir obteniendo el resto. Ver el [diseño del microservicio](adr/0010-servicio-atmosferico.md).
 7. Mostrar procedencia y hora por variable. Revisar las [condiciones de AEMET](https://www.aemet.es/es/nota_legal) y acreditar Open-Meteo y CAMS ENSEMBLE según la [documentación de calidad del aire](https://open-meteo.com/en/docs/air-quality-api).
 
 **Criterio de aceptación.** Adoptar AEMET para precipitación si la prueba identifica estaciones representativas y permite interpretar inequívocamente las lecturas horarias. Si falla, documentar las ubicaciones, horas y carencias observadas para justificar al profesor el uso de Open-Meteo.
