@@ -9,6 +9,7 @@ import { categories } from '@/pages/report/services/report-service';
 import { ApiError } from '@/services/api-client';
 import type { IncidentDetail } from '@/types/incidents';
 import { IncidentAttachments, useIncidentAttachments } from './components/incident-attachments';
+import { useAtmosphere } from './hooks/use-atmosphere';
 import { getIncidentDetail } from './services/incident-detail-service';
 import { useAuth } from '@/context/AuthContext';
 import { ReviewActions } from './components/review-actions';
@@ -37,6 +38,7 @@ function IncidentDetailContent({ id }: { id: string }) {
   const { session } = useAuth();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<State>({ status: 'loading' });
+  const weather = useAtmosphere(state.status === 'success' ? state.data : undefined);
   const attachments = useIncidentAttachments(state.status === 'success' ? id : undefined, session?.accessToken, false);
   const retry = useCallback(() => setAttempt(value => value + 1), []);
 
@@ -85,16 +87,18 @@ function IncidentDetailContent({ id }: { id: string }) {
         {field('Coordenadas', state.data.latitude != null && state.data.longitude != null ? `${state.data.latitude}, ${state.data.longitude}` : 'No disponible')}
       </View>
       <View style={{ gap: Spacing.two }}><ThemedText type="smallBold">Datos atmosféricos</ThemedText>
-        {(state.data.atmosphericData ?? []).length === 0
-          ? <ThemedText themeColor="textSecondary">No hay datos atmosféricos disponibles para esta incidencia.</ThemedText>
-          : <>
-              {state.data.atmosphericData.map((reading, index) => field(
+        {(weather.message || !weather.readings.length) && <ThemedText accessibilityLiveRegion="polite" themeColor="textSecondary">{weather.message ?? 'Sin datos disponibles.'}</ThemedText>}
+        {weather.retry && <Pressable accessibilityRole="button" accessibilityLabel="Reintentar datos atmosféricos" onPress={weather.retry} style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+          <ThemedText type="linkPrimary">Reintentar</ThemedText>
+        </Pressable>}
+        {weather.readings.length > 0 && <>
+              {weather.readings.map((reading, index) => field(
                 atmosphericLabels[reading.key] ?? reading.key,
                 `${reading.value} ${reading.unit}`,
                 `${reading.key}-${reading.source}-${index}`,
               ))}
               <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11, lineHeight: 14, textAlign: 'right' }}>
-                {state.data.atmosphericData.some(reading => reading.source.includes('CAMS ENSEMBLE'))
+                {weather.readings.some(reading => reading.source.includes('CAMS ENSEMBLE'))
                   ? 'Fuente: Open-Meteo · Calidad del aire: CAMS ENSEMBLE'
                   : 'Fuente: Open-Meteo'}
               </ThemedText>

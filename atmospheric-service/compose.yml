@@ -1,0 +1,53 @@
+services:
+  atmospheric-api:
+    build: .
+    depends_on:
+      atmospheric-db:
+        condition: service_healthy
+    environment:
+      ATMOSPHERIC_DB_HOST: atmospheric-db
+      ATMOSPHERIC_DB_CONNECTION_TIMEOUT_MS: ${ATMOSPHERIC_DB_CONNECTION_TIMEOUT_MS:-3000}
+      ATMOSPHERIC_CORS_ALLOWED_ORIGINS: ${ATMOSPHERIC_CORS_ALLOWED_ORIGINS-http://localhost:8081,http://localhost:8082}
+      ATMOSPHERIC_DB_PORT: "5432"
+      ATMOSPHERIC_DB_NAME: ${ATMOSPHERIC_DB_NAME:-atmospheric}
+      ATMOSPHERIC_DB_USER: ${ATMOSPHERIC_DB_USER:-atmospheric}
+      ATMOSPHERIC_DB_PASSWORD: ${ATMOSPHERIC_DB_PASSWORD:?Set ATMOSPHERIC_DB_PASSWORD in .env}
+      INCIDENTS_BASE_URL: ${DOCKER_INCIDENTS_BASE_URL:-http://host.docker.internal:8080}
+      INCIDENTS_TIMEOUT: ${INCIDENTS_TIMEOUT:-2s}
+      OPEN_METEO_WEATHER_URL: ${OPEN_METEO_WEATHER_URL:-https://api.open-meteo.com/v1/forecast}
+      OPEN_METEO_AIR_URL: ${OPEN_METEO_AIR_URL:-https://air-quality-api.open-meteo.com/v1/air-quality}
+      OPEN_METEO_CONNECT_TIMEOUT: ${OPEN_METEO_CONNECT_TIMEOUT:-2s}
+      OPEN_METEO_REQUEST_TIMEOUT: ${OPEN_METEO_REQUEST_TIMEOUT:-4s}
+      ATMOSPHERIC_SYNC_ENABLED: ${ATMOSPHERIC_SYNC_ENABLED:-true}
+      ATMOSPHERIC_SYNC_DELAY: ${ATMOSPHERIC_SYNC_DELAY:-30m}
+      ATMOSPHERIC_SYNC_BATCH_SIZE: ${ATMOSPHERIC_SYNC_BATCH_SIZE:-25}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${ATMOSPHERIC_API_BIND:-127.0.0.1}:${ATMOSPHERIC_API_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  atmospheric-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${ATMOSPHERIC_DB_NAME:-atmospheric}
+      POSTGRES_USER: ${ATMOSPHERIC_DB_USER:-atmospheric}
+      POSTGRES_PASSWORD: ${ATMOSPHERIC_DB_PASSWORD:?Set ATMOSPHERIC_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${ATMOSPHERIC_DB_PORT:-5433}:5432"
+    volumes:
+      - atmospheric-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  atmospheric-data:
+    name: atmospheric-service_atmospheric-data
